@@ -4,7 +4,7 @@ import { SampleSelector } from './components/SampleSelector';
 import { useState, useEffect, useRef } from 'react';
 import { Header } from './components/Header';
 import { ExerciseBankModal } from './components/ExerciseBankModal';
-import { ExerciseItem } from './data/exercises';
+import { ExerciseItem, EXERCISES } from './data/exercises';
 import { CodeEditor } from './components/CodeEditor';
 import { StdinInput } from './components/StdinInput';
 import { TraceSummary } from './components/TraceSummary';
@@ -23,6 +23,7 @@ import { compactTrace, dropDeletedNodes, hideUninitialized } from './engine/comp
 import { readSavedRun, saveRun } from './utils/savedRun';
 import { ExamMode } from './components/ExamMode';
 import { loadSession } from './engine/examGrading';
+import { practiceSpec, ExamSpec } from './data/exams';
 
 function App() {
   const [savedRun, setSavedRun] = useState(readSavedRun);
@@ -58,6 +59,7 @@ function App() {
   const [isExerciseBankOpen, setIsExerciseBankOpen] = useState(false);
   // Mở lại phòng thi nếu còn phiên thi chưa nộp (ví dụ sau khi tải lại trang).
   const [isExamOpen, setIsExamOpen] = useState(() => { const s = loadSession(); return !!s && !s.submittedAt; });
+  const [examDraft, setExamDraft] = useState<ExamSpec | null>(null);
   const [theme, setTheme] = useState<ThemeMode>(() => {
     try {
       const saved = localStorage.getItem('theme');
@@ -133,6 +135,29 @@ function App() {
       }
     }
   }, [currentStep, trace]);
+
+  // Link sâu từ Lộ trình học: #bai=L7-02 (bài trong ngân hàng bài tập), #bai=P-L7-01[,P-L7-02] (đề luyện tập), #mau=binary-search (bài mẫu).
+  useEffect(() => {
+    const openFromHash = () => {
+      const params = new URLSearchParams(window.location.hash.slice(1));
+      const bai = params.get('bai'), mau = params.get('mau');
+      if (!bai && !mau) return;
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      if (mau) {
+        const sample = SAMPLES.find(s => s.id === mau);
+        if (sample) setPreviewSample(sample);
+        return;
+      }
+      const ids = (bai ?? '').split(',').map(x => x.trim()).filter(Boolean);
+      const exercise = EXERCISES.find(e => e.id === ids[0]);
+      if (exercise) { setSelectedExercise(exercise); setShowHints(false); return; }
+      const spec = practiceSpec(ids);
+      if (spec) { setExamDraft(spec); setIsExamOpen(true); }
+    };
+    openFromHash();
+    window.addEventListener('hashchange', openFromHash);
+    return () => window.removeEventListener('hashchange', openFromHash);
+  }, []);
 
   const toggleTheme = () => setTheme(prev => prev === 'dark' ? 'light' : 'dark');
 
@@ -319,7 +344,7 @@ function App() {
 
   return (
     <div className="app-shell text-[var(--text-primary)]">
-      {isExamOpen && <ExamMode theme={theme} onExit={() => setIsExamOpen(false)} />}
+      {isExamOpen && <ExamMode key={examDraft?.id ?? 'lobby'} theme={theme} initialDraft={examDraft} onExit={() => { setIsExamOpen(false); setExamDraft(null); }} />}
       <SamplePreview sample={previewSample} onClose={() => setPreviewSample(null)} onTry={handleSelectSample} />
       <ExerciseBankModal 
         isOpen={isExerciseBankOpen} 

@@ -26,6 +26,8 @@ import { InsertGuard, TabLock, devtoolsLikelyOpen, hasExtendedScreen } from '../
 interface ExamModeProps {
   theme: ThemeMode;
   onExit: () => void;
+  /** Đề soạn sẵn hiện ở phòng chờ (vd. mở từ link Lộ trình học); người học vẫn bấm Bắt đầu. */
+  initialDraft?: ExamSpec | null;
 }
 
 type FsDoc = Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => Promise<void> };
@@ -113,7 +115,7 @@ async function gradeWith(problem: CodeProblem, code: string, language: ExamLangu
   }
 }
 
-export function ExamMode({ theme, onExit }: ExamModeProps) {
+export function ExamMode({ theme, onExit, initialDraft = null }: ExamModeProps) {
   const [session, setSession] = useState<ExamSession | null>(() => loadSession());
   const spec = session?.spec;
   const exam = useMemo(() => (spec ? resolveExam(spec) : null), [spec]);
@@ -405,7 +407,7 @@ export function ExamMode({ theme, onExit }: ExamModeProps) {
   if (!session || !exam) {
     return (
       <div className={`${shell} overflow-auto`} role="dialog" aria-label="Chọn đề thi">
-        <ExamLobby onStart={start} onExit={onExit} startError={startError} history={history}
+        <ExamLobby initialDraft={initialDraft} onStart={start} onExit={onExit} startError={startError} history={history}
           onClearHistory={() => { clearHistory(); setHistory([]); }} />
       </div>
     );
@@ -597,13 +599,13 @@ const clampInt = (v: string, min: number, max: number) => {
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : min;
 };
 
-function ExamLobby({ onStart, onExit, startError, history, onClearHistory }: {
-  onStart: (spec: ExamSpec) => void; onExit: () => void; startError: string | null;
+function ExamLobby({ initialDraft, onStart, onExit, startError, history, onClearHistory }: {
+  initialDraft: ExamSpec | null; onStart: (spec: ExamSpec) => void; onExit: () => void; startError: string | null;
   history: ExamHistoryEntry[]; onClearHistory: () => void;
 }) {
   const [prefs, setPrefs] = useState<BuilderPrefs>(() => loadPrefs());
   const [reviewId, setReviewId] = useState<string | null>(null);
-  const [draft, setDraft] = useState<ExamSpec | null>(null);
+  const [draft, setDraft] = useState<ExamSpec | null>(initialDraft);
   const draftExam = useMemo(() => (draft ? resolveExam(draft) : null), [draft]);
 
   const change = (patch: Partial<BuilderPrefs>) => {
