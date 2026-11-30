@@ -242,3 +242,20 @@ export function generateExamSpec(opts: GenerateOptions): ExamSpec {
     problemPoints: problems.length > 0 ? 10 / problems.length : 0,
   };
 }
+
+/** Đề luyện tập (không giám sát) gồm đúng các bài được chọn, dùng khi mở link #bai=… từ Lộ trình học. Bỏ id lạ; null nếu không còn bài nào. */
+export function practiceSpec(ids: string[]): ExamSpec | null {
+  const valid = [...new Set(ids)].filter(id => PROBLEM_MAP.has(id));
+  if (!valid.length) return null;
+  const first = PROBLEM_MAP.get(valid[0])!;
+  return {
+    id: `practice-${valid.join('_')}`,
+    title: valid.length === 1 ? `Luyện tập — ${first.title}` : `Luyện tập — ${valid.length} bài`,
+    description: `${valid.length} bài lập trình · mở từ Lộ trình học`,
+    durationMinutes: suggestDuration(valid.length),
+    maxViolations: 3,
+    proctored: false,
+    problemIds: valid,
+    problemPoints: 10 / valid.length,
+  };
+}
