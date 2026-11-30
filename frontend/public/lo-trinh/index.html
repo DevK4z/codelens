@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="Tự thiết kế lộ trình học cấu trúc dữ liệu và giải thuật, kèm video, bài đọc và bài tập từ nhiều nền tảng.">
+<title>Lộ trình DSA · CodeLens</title>
+<script>try{var t=localStorage.getItem("theme");if(t==="dark"||t==="light")document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+[hidden]{display:none!important}
+/* VOICE everyday: a study tool for one learner
+   IDEA a metro line map: each topic is a station, the line is the order you travel
+   PICTURE the route drawn large, serpentine, stations filling as you tick resources
+   COLOUR white ground, near-black ink, five line colours (blue, orange, green, magenta, violet)
+   TYPE Be Vietnam Pro 800 display + Be Vietnam Pro text (signage-like, full Vietnamese)
+   LAYOUT laptop: title+stats row, map full width, then design panel (sticky left) + topic cards; phone: title, map, panel, cards */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111418);--ink:light-dark(#121417,#eef0f3);--soft:light-dark(#5b616b,#a6adb8);--line:light-dark(#e3e6ea,#2a2f37);--panel:light-dark(#f4f6f8,#181c22);--chip:light-dark(#eef1f4,#232831);--base:light-dark(#1d5fd1,#6aa2ff);--rec:light-dark(#d9740a,#ffab4d);--ds:light-dark(#0a8f55,#3fd398);--algo:light-dark(#c3236f,#ff6fae);--graph:light-dark(#6b3fd4,#a98bff);--ok:light-dark(#0a8f55,#3fd398)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Be Vietnam Pro",system-ui,sans-serif;overflow-x:clip;margin:0}
+a{color:inherit}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.top{display:flex;flex-wrap:wrap;gap:20px 40px;align-items:end;justify-content:space-between}
+h1{font-size:clamp(34px,5vw,50px);line-height:1.05;letter-spacing:-.02em;font-weight:800;margin:0}
+.back{font-weight:600;color:var(--base);text-decoration:none}
+.lede{color:var(--soft);margin:8px 0 0;max-width:60ch}
+.stats{display:grid;grid-template-columns:repeat(4,auto);gap:4px 28px}
+.stat b{display:block;font-size:28px;font-weight:800;letter-spacing:-.02em;line-height:1.1;white-space:nowrap;font-variant-numeric:tabular-nums}
+.stat span{font-size:13px;color:var(--soft)}
+.stat.big b{font-size:44px;color:var(--ds)}
+#map{position:relative;margin-top:22px;border-top:2px solid var(--ink);border-bottom:1px solid var(--line);padding-block:10px}
+#map svg{display:block;width:100%}
+#map text{font:600 13px "Be Vietnam Pro",sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+#map .wk{font-weight:500;fill:var(--soft)}
+#map g.st{cursor:pointer}
+#map g.st:hover circle.ring{stroke-width:6}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--soft);margin-top:10px}
+.legend i{display:inline-block;width:22px;height:6px;border-radius:3px;vertical-align:middle;margin-right:6px}
+.main{display:grid;gap:28px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:960px){.main{grid-template-columns:340px minmax(0,1fr)}.side{position:sticky;top:12px;align-self:start;max-height:calc(100vh - 24px);overflow:auto}}
+.side{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.side h2,.list h2{font-size:20px;margin:0 0 12px;letter-spacing:-.01em}
+fieldset{border:0;margin:0 0 16px;padding:0}
+legend,.lab{font-size:14px;font-weight:600;margin-bottom:6px;padding:0;display:block}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:7px 12px;font-size:14px;cursor:pointer;min-height:36px;display:inline-flex;align-items:center}
+.seg input:checked+label{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.seg input:focus-visible+label{outline:2px solid var(--base);outline-offset:2px}
+input[type=range]{width:100%;accent-color:var(--base)}
+input[type=text],input[type=url],input[type=date],select,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid color-mix(in srgb,var(--ink) 25%,transparent);border-radius:8px;padding:8px 10px;width:100%}
+textarea{min-height:70px;resize:vertical}
+button{font:inherit;font-size:14px;font-weight:600;border-radius:8px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);padding:8px 14px;cursor:pointer;min-height:38px}
+button.ghost{background:transparent;color:var(--ink);border-color:color-mix(in srgb,var(--ink) 25%,transparent)}
+button:hover{opacity:.88}
+button:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.hint{font-size:13px;color:var(--soft);margin:6px 0 0}
+.save{font-size:13px;color:var(--soft)}
+.card{border:1px solid var(--line);border-radius:14px;margin-bottom:12px;background:var(--bg);overflow:hidden}
+.card>summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;padding:14px 16px}
+.card>summary::-webkit-details-marker{display:none}
+.dot{width:30px;height:30px;border-radius:50%;border:5px solid var(--c);display:grid;place-items:center;font-size:12px;font-weight:800}
+.card.done .dot{background:var(--c);color:var(--bg)}
+.ttl{font-weight:700;font-size:17px;line-height:1.3}
+.meta{font-size:13px;color:var(--soft)}
+.bar{height:6px;border-radius:3px;background:var(--chip);width:90px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--c)}
+.prog{display:grid;gap:4px;justify-items:end}
+.pct{font-size:13px;font-weight:600;text-align:right;white-space:nowrap}
+.body{padding:0 16px 16px;border-top:1px solid var(--line)}
+.learn{margin:12px 0;padding-left:20px}
+.learn li{margin:2px 0}
+.cl{background:color-mix(in srgb,var(--c) 10%,var(--bg));border-left:4px solid var(--c);padding:8px 12px;border-radius:6px;font-size:14px;margin:10px 0}
+.grp{margin-top:14px}
+.grp h3{font-size:14px;margin:0 0 4px;color:var(--soft);font-weight:600}
+.res{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--line)}
+.res input{width:20px;height:20px;accent-color:var(--ok);margin:0}
+.res a{text-decoration:none;font-size:15px;overflow-wrap:anywhere}
+.res a:hover{text-decoration:underline}
+.res.ck a{color:var(--soft);text-decoration:line-through}
+.chips{display:flex;gap:4px;flex-wrap:wrap;justify-content:end}
+.chip{font-size:12px;background:var(--chip);border-radius:4px;padding:2px 6px;white-space:nowrap}
+.d1{color:var(--ok)}.d2{color:var(--rec)}.d3{color:var(--algo)}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center}
+.addf{display:grid;grid-template-columns:120px minmax(0,1fr);gap:8px;margin-top:10px}
+.addf .full{grid-column:1/-1}
+.empty{border:2px dashed var(--line);border-radius:14px;padding:30px;text-align:center;color:var(--soft)}
+.confirm{display:none;margin-top:8px}
+.confirm.on{display:flex}
+@media(max-width:700px){.stats{grid-template-columns:repeat(2,auto)}.card>summary{grid-template-columns:auto minmax(0,1fr)}.prog{grid-column:2;justify-items:start}.addf{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+
+<div class="band"><div class="wrap">
+  <div class="top">
+    <div>
+      <h1>Lộ trình DSA của bạn</h1>
+      <p class="lede"><a class="back" href="../">← Về CodeLens</a><br>Chọn mục tiêu và thời gian, nhận lộ trình kèm video, bài đọc và bài tập từ nhiều nền tảng. Sửa thứ tự, thêm tài liệu riêng, tick để theo dõi tiến độ.</p>
+    </div>
+    <div class="stats" id="stats"></div>
+  </div>
+  <div id="map" aria-label="Bản đồ lộ trình"></div>
+  <div class="legend" id="legend"></div>
+</div></div>
+
+<div class="band" style="padding-top:0"><div class="wrap main">
+  <aside class="side" aria-label="Thiết kế lộ trình">
+    <h2>Thiết kế lộ trình</h2>
+    <form id="pf">
+      <fieldset><legend>Mục tiêu</legend><div class="seg" id="goal"></div></fieldset>
+      <fieldset><legend>Trình độ hiện tại</legend><div class="seg" id="level"></div></fieldset>
+      <fieldset><legend>Cách học bạn thích</legend><div class="seg" id="style"></div></fieldset>
+      <div class="row"><button type="button" id="regen">Tạo lại lộ trình</button></div>
+      <p class="hint">Đổi mục tiêu rồi bấm Tạo lại. Tiến độ đã tick vẫn được giữ.</p>
+      <fieldset style="margin-top:16px"><label class="lab" for="hpw">Thời gian mỗi tuần: <b id="hpwv"></b></label><input type="range" id="hpw" min="3" max="25" step="1"></fieldset>
+      <fieldset><label class="lab" for="start">Ngày bắt đầu</label><input type="date" id="start"></fieldset>
+      <fieldset><legend>Nền tảng bài tập</legend><div class="seg" id="plat"></div></fieldset>
+      <fieldset><legend>Video</legend><div class="seg" id="vlang"></div></fieldset>
+      <fieldset><legend>Bài khó</legend><div class="seg" id="hard"></div></fieldset>
+    </form>
+    <fieldset><label class="lab" for="addsel">Thêm chủ đề</label>
+      <div class="row"><select id="addsel" style="flex:1"></select><button type="button" class="ghost" id="addt">Thêm</button></div>
+    </fieldset>
+    <div class="row"><button type="button" class="ghost" id="reset">Xóa toàn bộ tiến độ</button></div>
+    <div class="confirm row" id="confirm"><span class="hint" style="margin:0">Chắc chắn xóa?</span><button type="button" id="resetYes">Xóa</button><button type="button" class="ghost" id="resetNo">Hủy</button></div>
+    <p class="save" id="save">Tiến độ được lưu trên trình duyệt này.</p>
+  </aside>
+  <section class="list" aria-label="Các chủ đề"><h2 id="lh">Các chặng</h2><div id="cards"></div></section>
+</div></div>
+
+<script>
+{
+const G={base:['Nền tảng','--base'],rec:['Đệ quy & chia để trị','--rec'],ds:['Cấu trúc dữ liệu','--ds'],algo:['Thiết kế thuật toán','--algo'],graph:['Đồ thị','--graph']};
+const PL={L:'LeetCode',C:'CSES',F:'Codeforces',V:'VNOJ',H:'HackerRank',K:'CodeLens'};
+const CF=(t,r)=>'https://codeforces.com/problemset?tags='+t.replace(/ /g,'+')+','+r;
+const VN='https://oj.vnoi.info/problems/',HDS='https://www.hackerrank.com/domains/data-structures',HAL='https://www.hackerrank.com/domains/algorithms',CL='../';
+const VA=s=>'https://visualgo.net/en/'+s,CPA=s=>'https://cp-algorithms.com/'+s;
+// p: [platform, title, ref, difficulty 1-3]
+const T={
+cpx:{n:'Độ phức tạp & Big-O',s:'Big-O',g:'base',h:4,learn:['Đếm số phép toán, quy tắc bỏ hằng số','O(1), O(log n), O(n), O(n log n), O(n²), O(2ⁿ)','Ước lượng: n = 10⁵ thì cần O(n log n) trở xuống'],cl:'Ví dụ L1-01, L1-02: chạy với n = 3, 4, 5 và đếm số bước trên timeline.',v:[['vi','độ phức tạp thuật toán Big O'],['en','Abdul Bari time complexity'],['en','Big O notation full course freeCodeCamp']],r:[['Big-O Cheat Sheet','https://www.bigocheatsheet.com/'],['CSES Handbook (PDF), chương 2','https://cses.fi/book/book.pdf']],p:[['C','Weird Algorithm',1068,1],['C','Missing Number',1083,1],['L','Fizz Buzz','fizz-buzz',1],['K','Bài luyện P-L1-02, P-L1-04','',1]]},
+arr:{n:'Mảng, cộng dồn, hai con trỏ, cửa sổ trượt',s:'Mảng',g:'base',h:8,learn:['Mảng cộng dồn và mảng hiệu','Hai con trỏ trên mảng đã sắp','Cửa sổ trượt kích thước cố định và thay đổi','Kadane: đoạn con tổng lớn nhất'],cl:'Bài mẫu Hai con trỏ; bài luyện P-L1-01, P-L1-03, P-L1-06 (xem bảng 2D), P-L1-07, B-P1.',v:[['vi','kỹ thuật hai con trỏ C++'],['vi','mảng cộng dồn prefix sum'],['en','NeetCode sliding window'],['en','NeetCode two pointers']],r:[['NeetCode Roadmap: Arrays, Two Pointers, Sliding Window','https://neetcode.io/roadmap'],['Codeforces EDU: Two pointers method','https://codeforces.com/edu/courses']],p:[['L','Best Time to Buy and Sell Stock','best-time-to-buy-and-sell-stock',1],['L','Range Sum Query - Immutable','range-sum-query-immutable',1],['L','Maximum Subarray','maximum-subarray',2],['L','Container With Most Water','container-with-most-water',2],['L','3Sum','3sum',2],['L','Product of Array Except Self','product-of-array-except-self',2],['L','Longest Substring Without Repeating Characters','longest-substring-without-repeating-characters',2],['L','Minimum Window Substring','minimum-window-substring',3],['C','Static Range Sum Queries',1646,1],['C','Maximum Subarray Sum',1643,1],['C','Subarray Sums I',1660,2],['C','Subarray Sums II',1661,2],['F','Codeforces: two pointers, rating 1000–1400',CF('two pointers','1000-1400'),2],['V','VNOJ: tìm bài prefix sum / two pointers',VN,2],['K','P-L1-01, P-L1-03, P-L1-05, P-L1-06, P-L1-07','',2]]},
+str:{n:'Xâu ký tự',s:'Xâu',g:'base',h:6,learn:['Duyệt xâu, đếm tần suất ký tự','Xâu đối xứng, đảo chữ','Băm xâu cơ bản'],cl:'Chương mở rộng MR1: P-MR1-01 đến P-MR1-06.',v:[['vi','xử lý xâu ký tự C++ string'],['en','NeetCode valid anagram group anagrams']],r:[['cp-algorithms: String Hashing',CPA('string/string-hashing.html')]],p:[['L','Valid Anagram','valid-anagram',1],['L','Valid Palindrome','valid-palindrome',1],['L','Group Anagrams','group-anagrams',2],['L','Longest Palindromic Substring','longest-palindromic-substring',2],['C','Palindrome Reorder',1755,1],['C','Repetitions',1069,1],['H','HackerRank: Strings (mục Algorithms)',HAL,1],['K','P-MR1-01 → P-MR1-06','',2]]},
+sort:{n:'Sắp xếp',s:'Sắp xếp',g:'base',h:8,learn:['Selection, Bubble, Insertion, Interchange: O(n²)','Tính ổn định, trường hợp tốt/xấu','Counting Sort; dùng sort() kèm comparator'],cl:'Bài mẫu Sắp xếp nổi bọt; ví dụ L7-01 → L7-09. So số bước khi input đã sắp, ngược, ngẫu nhiên.',v:[['vi','thuật toán sắp xếp selection bubble insertion'],['en','Abdul Bari sorting algorithms'],['en','sorting algorithms visualized']],r:[['VisuAlgo: Sorting (xem trực quan)',VA('sorting')],['CSES Handbook (PDF), chương 3','https://cses.fi/book/book.pdf']],p:[['L','Sort Colors','sort-colors',2],['L','Merge Intervals','merge-intervals',2],['L','Kth Largest Element in an Array','kth-largest-element-in-an-array',2],['L','Largest Number','largest-number',3],['C','Distinct Numbers',1621,1],['C','Apartments',1084,1],['C','Ferris Wheel',1090,1],['C','Stick Lengths',1074,1],['F','Codeforces: sortings, rating 800–1200',CF('sortings','800-1200'),1],['K','L7-02, L7-04, L7-07, L7-09; P-L7-01 → P-L7-10','',1]]},
+bs:{n:'Tìm kiếm nhị phân',s:'Nhị phân',g:'base',h:6,learn:['Khung lo/hi không lỗi biên','lower_bound, upper_bound','Tìm nhị phân trên đáp án'],cl:'Bài mẫu Tìm kiếm nhị phân (thử target không có, ở hai đầu); L9-07 → L9-10; bài thả trứng L9-01, L9-05, L9-06.',v:[['vi','tìm kiếm nhị phân binary search C++'],['en','binary search on answer'],['en','NeetCode binary search']],r:[['cp-algorithms: Binary search',CPA('num_methods/binary_search.html')],['Codeforces EDU: Binary search','https://codeforces.com/edu/courses']],p:[['L','Binary Search','binary-search',1],['L','Search Insert Position','search-insert-position',1],['L','Sqrt(x)','sqrtx',1],['L','Find First and Last Position','find-first-and-last-position-of-element-in-sorted-array',2],['L','Search in Rotated Sorted Array','search-in-rotated-sorted-array',2],['L','Koko Eating Bananas','koko-eating-bananas',2],['L','Find Peak Element','find-peak-element',2],['L','Median of Two Sorted Arrays','median-of-two-sorted-arrays',3],['C','Factory Machines',1620,2],['C','Array Division',1085,2],['F','Codeforces: binary search, rating 1200–1600',CF('binary search','1200-1600'),2],['K','B-P2, P-L9-02, P-L9-04, P-L9-07','',1]]},
+hash:{n:'Bảng băm',s:'Băm',g:'base',h:5,learn:['Hàm băm, xử lý đụng độ','unordered_map / unordered_set','Đếm tần suất, tìm cặp tổng K'],cl:'Ví dụ L9-12 (băm 8 ngăn), L9-13 (HashTable). Tự cài bằng mảng các danh sách để xem các ngăn.',v:[['vi','bảng băm hash table'],['en','hash tables explained'],['en','NeetCode arrays and hashing']],r:[['VisuAlgo: Hash Table',VA('hashtable')]],p:[['L','Two Sum','two-sum',1],['L','Contains Duplicate','contains-duplicate',1],['L','Design HashMap','design-hashmap',1],['L','Top K Frequent Elements','top-k-frequent-elements',2],['L','Subarray Sum Equals K','subarray-sum-equals-k',2],['L','Longest Consecutive Sequence','longest-consecutive-sequence',2],['C','Sum of Two Values',1640,1],['K','P-L9-01, P-L9-03, P-L9-06, P-L9-08','',1]]},
+rec:{n:'Đệ quy',s:'Đệ quy',g:'rec',h:6,learn:['Điều kiện dừng và lời gọi đệ quy','Call stack: các tầng và giá trị trả về','Đệ quy có ghi nhớ'],cl:'Bật tab Call Stack. Bài mẫu Giai thừa; L2-01 → L2-05; P-L2-10 → P-L2-15.',v:[['vi','đệ quy C++ cơ bản'],['en','Abdul Bari recursion'],['en','recursion for beginners freeCodeCamp']],r:[['VisuAlgo: Recursion tree',VA('recursion')]],p:[['L','Fibonacci Number','fibonacci-number',1],['L','Power of Two','power-of-two',1],['L','Reverse String','reverse-string',1],['L','Pow(x, n)','powx-n',2],['C','Tower of Hanoi',2165,2],['C','Gray Code',2205,2],['K','A-P1, P-L2-10 → P-L2-17','',1]]},
+bt:{n:'Quay lui',s:'Quay lui',g:'rec',h:10,learn:['Khung: thử, đánh dấu, gọi đệ quy, bỏ đánh dấu','Liệt kê dãy nhị phân, hoán vị, tổ hợp','Cắt nhánh: N quân hậu, tổng tập con'],cl:'Lời giải mẫu L2-06, L2-07, L2-08 (n = 3): xem mảng nghiệm và call stack. Sau đó L2-09 → L2-14.',v:[['vi','quay lui backtracking C++ liệt kê hoán vị'],['en','NeetCode backtracking subsets permutations'],['en','Abdul Bari backtracking N queens']],r:[['CSES Handbook (PDF), chương 5: Complete search','https://cses.fi/book/book.pdf']],p:[['L','Subsets','subsets',2],['L','Permutations','permutations',2],['L','Combinations','combinations',2],['L','Generate Parentheses','generate-parentheses',2],['L','Combination Sum','combination-sum',2],['L','Letter Combinations of a Phone Number','letter-combinations-of-a-phone-number',2],['L','Word Search','word-search',2],['L','N-Queens','n-queens',3],['L','Sudoku Solver','sudoku-solver',3],['C','Creating Strings',1622,1],['C','Apple Division',1623,1],['C','Chessboard and Queens',1624,2],['K','P-L2-18 → P-L2-26, P-L2-09','',2]]},
+dc:{n:'Chia để trị: Merge Sort, Quick Sort',s:'Chia để trị',g:'rec',h:8,learn:['Hàm trộn hai dãy đã sắp','Phân hoạch Lomuto / Hoare, chọn pivot','Đếm nghịch thế bằng Merge Sort'],cl:'L8-01 → L8-10. So số tầng call stack của Quick Sort pivot đầu khi input đã sắp (L8-09).',v:[['vi','merge sort quick sort C++'],['en','Abdul Bari merge sort'],['en','Abdul Bari quick sort']],r:[['VisuAlgo: Merge sort & Quick sort',VA('sorting')]],p:[['L','Merge Sorted Array','merge-sorted-array',1],['L','Majority Element','majority-element',1],['L','Sort an Array','sort-an-array',2],['L','Reverse Pairs','reverse-pairs',3],['L','Count of Smaller Numbers After Self','count-of-smaller-numbers-after-self',3],['F','Codeforces: divide and conquer, rating 1200–1700',CF('divide and conquer','1200-1700'),2],['K','P-L8-01 → P-L8-10','',2]]},
+ll:{n:'Danh sách liên kết',s:'DSLK',g:'ds',h:8,learn:['DSLK đơn: chèn, xóa, duyệt','Con trỏ nhanh/chậm, đảo ngược','DSLK đôi và vòng'],cl:'Đặt tên trường next/prev để CodeLens vẽ nút và mũi tên. L4-02 → L4-08; A-P3 đảo ngược.',v:[['vi','danh sách liên kết đơn C++'],['en','NeetCode reverse linked list'],['en','linked list data structure freeCodeCamp']],r:[['VisuAlgo: Linked List',VA('list')]],p:[['L','Reverse Linked List','reverse-linked-list',1],['L','Merge Two Sorted Lists','merge-two-sorted-lists',1],['L','Middle of the Linked List','middle-of-the-linked-list',1],['L','Linked List Cycle','linked-list-cycle',1],['L','Palindrome Linked List','palindrome-linked-list',1],['L','Remove Nth Node From End of List','remove-nth-node-from-end-of-list',2],['L','Reorder List','reorder-list',2],['L','Add Two Numbers','add-two-numbers',2],['L','LRU Cache','lru-cache',2],['L','Reverse Nodes in k-Group','reverse-nodes-in-k-group',3],['H','HackerRank: Linked Lists (Data Structures)',HDS,1],['K','A-P3, P-L4-01 → P-L4-18','',2]]},
+sq:{n:'Stack & Queue',s:'Stack/Queue',g:'ds',h:8,learn:['Stack/queue bằng mảng và DSLK, queue vòng','Ngoặc hợp lệ, biểu thức hậu tố','Stack đơn điệu, deque cửa sổ trượt'],cl:'Tự cài bằng mảng để xem top/front/rear. L5-01 → L5-12; A-P2.',v:[['vi','stack queue C++ ngăn xếp hàng đợi'],['en','monotonic stack NeetCode'],['en','infix to postfix stack']],r:[['VisuAlgo: Stack, Queue, Deque',VA('list')]],p:[['L','Valid Parentheses','valid-parentheses',1],['L','Implement Queue using Stacks','implement-queue-using-stacks',1],['L','Next Greater Element I','next-greater-element-i',1],['L','Min Stack','min-stack',2],['L','Evaluate Reverse Polish Notation','evaluate-reverse-polish-notation',2],['L','Daily Temperatures','daily-temperatures',2],['L','Design Circular Queue','design-circular-queue',2],['L','Decode String','decode-string',2],['L','Simplify Path','simplify-path',2],['L','Sliding Window Maximum','sliding-window-maximum',3],['L','Largest Rectangle in Histogram','largest-rectangle-in-histogram',3],['C','Nearest Smaller Values',1645,2],['H','HackerRank: Stacks, Queues',HDS,1],['K','A-P2, P-L5-01 → P-L5-08','',2]]},
+tree:{n:'Cây nhị phân & BST',s:'Cây & BST',g:'ds',h:10,learn:['Duyệt NLR, LNR, LRN và theo mức','Chiều cao, đếm nút, đường kính','BST: tìm, chèn, xóa 3 trường hợp'],cl:'Đặt tên trường left/right để CodeLens vẽ cây. L6-01 → L6-13.',v:[['vi','cây nhị phân tìm kiếm BST C++'],['en','binary tree traversal Abdul Bari'],['en','NeetCode trees playlist']],r:[['VisuAlgo: BST',VA('bst')]],p:[['L','Maximum Depth of Binary Tree','maximum-depth-of-binary-tree',1],['L','Invert Binary Tree','invert-binary-tree',1],['L','Binary Tree Inorder Traversal','binary-tree-inorder-traversal',1],['L','Symmetric Tree','symmetric-tree',1],['L','Diameter of Binary Tree','diameter-of-binary-tree',1],['L','Binary Tree Level Order Traversal','binary-tree-level-order-traversal',2],['L','Validate Binary Search Tree','validate-binary-search-tree',2],['L','Lowest Common Ancestor of a BST','lowest-common-ancestor-of-a-binary-search-tree',2],['L','Kth Smallest Element in a BST','kth-smallest-element-in-a-bst',2],['L','Delete Node in a BST','delete-node-in-a-bst',2],['L','Construct Binary Tree from Preorder and Inorder','construct-binary-tree-from-preorder-and-inorder-traversal',2],['L','Binary Tree Maximum Path Sum','binary-tree-maximum-path-sum',3],['C','Subordinates',1674,1],['C','Tree Diameter',1131,2],['H','HackerRank: Trees',HDS,1],['K','P-L6-01 → P-L6-10','',2]]},
+heap:{n:'Heap & hàng đợi ưu tiên',s:'Heap',g:'ds',h:6,learn:['Heap bằng mảng: vun lên, vun xuống','priority_queue, Heap Sort','Top k, trung vị động bằng hai heap'],cl:'Cài min-heap bằng int h[64] (P-MR2-01), xem chỉ số i → (i-1)/2. Đọc L7-12.',v:[['vi','heap priority queue C++'],['en','Abdul Bari heap sort'],['en','NeetCode heap priority queue']],r:[['VisuAlgo: Binary Heap',VA('heap')]],p:[['L','Last Stone Weight','last-stone-weight',1],['L','Kth Largest Element in a Stream','kth-largest-element-in-a-stream',1],['L','K Closest Points to Origin','k-closest-points-to-origin',2],['L','Task Scheduler','task-scheduler',2],['L','Merge k Sorted Lists','merge-k-sorted-lists',3],['L','Find Median from Data Stream','find-median-from-data-stream',3],['C','Sliding Median',1076,3],['H','HackerRank: Heap',HDS,1],['K','P-MR2-01 → P-MR2-07','',2]]},
+greedy:{n:'Tham lam',s:'Tham lam',g:'algo',h:8,learn:['Chọn tiêu chí sắp xếp đúng','Chọn hoạt động, đổi tiền','Dùng phản ví dụ để thấy tham lam sai'],cl:'L3.2-01 → L3.2-08; xem phản ví dụ xu 400 (L3.2-06).',v:[['vi','thuật toán tham lam greedy'],['en','Abdul Bari greedy method'],['en','NeetCode greedy']],r:[['CSES Handbook (PDF), chương 6: Greedy','https://cses.fi/book/book.pdf']],p:[['L','Assign Cookies','assign-cookies',1],['L','Jump Game','jump-game',2],['L','Jump Game II','jump-game-ii',2],['L','Gas Station','gas-station',2],['L','Boats to Save People','boats-to-save-people',2],['L','Non-overlapping Intervals','non-overlapping-intervals',2],['L','Minimum Number of Arrows to Burst Balloons','minimum-number-of-arrows-to-burst-balloons',2],['L','Partition Labels','partition-labels',2],['L','Remove K Digits','remove-k-digits',2],['L','Candy','candy',3],['C','Movie Festival',1629,1],['C','Concert Tickets',1091,2],['C','Restaurant Customers',1619,1],['C','Missing Coin Sum',2183,2],['F','Codeforces: greedy, rating 900–1400',CF('greedy','900-1400'),2],['K','P-L32-01 → P-L32-10','',2]]},
+dp:{n:'Quy hoạch động',s:'QHĐ',g:'algo',h:14,learn:['Trạng thái, công thức truy hồi, giá trị khởi đầu','DP 1D, lưới, ba lô 0/1, LIS, LCS','Top-down có ghi nhớ và bottom-up; truy vết nghiệm'],cl:'Khai báo dp[20][20] để CodeLens hiện bảng. L3.1-01 → L3.1-10.',v:[['vi','quy hoạch động cơ bản C++'],['en','Abdul Bari dynamic programming'],['en','freeCodeCamp dynamic programming course'],['en','NeetCode 1-D dynamic programming']],r:[['cp-algorithms: Introduction to DP',CPA('dynamic_programming/intro-to-dp.html')],['cp-algorithms: Longest increasing subsequence',CPA('sequences/longest_increasing_subsequence.html')]],p:[['L','Climbing Stairs','climbing-stairs',1],['L','House Robber','house-robber',2],['L','Unique Paths','unique-paths',2],['L','Unique Paths II','unique-paths-ii',2],['L','Coin Change','coin-change',2],['L','Longest Increasing Subsequence','longest-increasing-subsequence',2],['L','Longest Common Subsequence','longest-common-subsequence',2],['L','Partition Equal Subset Sum','partition-equal-subset-sum',2],['L','Word Break','word-break',2],['L','Decode Ways','decode-ways',2],['L','Maximal Square','maximal-square',2],['L','Edit Distance','edit-distance',2],['L','Burst Balloons','burst-balloons',3],['C','Dice Combinations',1633,1],['C','Minimizing Coins',1634,1],['C','Coin Combinations I',1635,2],['C','Grid Paths',1638,2],['C','Book Shop',1158,2],['C','Edit Distance',1639,2],['C','Increasing Subsequence',1145,2],['F','Codeforces: dp, rating 1200–1600',CF('dp','1200-1600'),2],['V','VNOJ: tìm bài quy hoạch động',VN,2],['K','B-P1, P-L31-01 → P-L31-21','',2]]},
+graph:{n:'Đồ thị: BFS, DFS, sắp xếp tô-pô',s:'Đồ thị',g:'graph',h:10,learn:['Ma trận kề, danh sách kề','BFS, DFS, thành phần liên thông, lưới','Đồ thị hai phía, sắp xếp tô-pô'],cl:'Dùng ma trận kề int a[10][10] và queue tự cài bằng mảng để xem trace. B-P3, P-MR3-01 → P-MR3-04.',v:[['vi','đồ thị BFS DFS C++'],['en','William Fiset graph theory'],['en','NeetCode graphs']],r:[['VisuAlgo: DFS & BFS',VA('dfsbfs')],['cp-algorithms: Breadth-first search',CPA('graph/breadth-first-search.html')],['cp-algorithms: Depth-first search',CPA('graph/depth-first-search.html')],['cp-algorithms: Topological sort',CPA('graph/topological-sort.html')]],p:[['L','Flood Fill','flood-fill',1],['L','Number of Islands','number-of-islands',2],['L','Max Area of Island','max-area-of-island',2],['L','Number of Provinces','number-of-provinces',2],['L','Rotting Oranges','rotting-oranges',2],['L','Clone Graph','clone-graph',2],['L','Is Graph Bipartite?','is-graph-bipartite',2],['L','Course Schedule','course-schedule',2],['L','Course Schedule II','course-schedule-ii',2],['L','Pacific Atlantic Water Flow','pacific-atlantic-water-flow',2],['L','Word Ladder','word-ladder',3],['C','Counting Rooms',1192,1],['C','Labyrinth',1193,2],['C','Building Roads',1666,1],['C','Message Route',1667,1],['C','Building Teams',1668,2],['C','Course Schedule',1679,2],['F','Codeforces: dfs and similar, rating 1000–1500',CF('dfs and similar','1000-1500'),2],['V','VNOJ: tìm bài BFS / DFS',VN,2],['K','B-P3, P-L5-02, P-MR3-01 → P-MR3-04','',2]]},
+sp:{n:'Đường đi ngắn nhất & cây khung',s:'Đường đi',g:'graph',h:8,learn:['Dijkstra với priority_queue','Bellman-Ford, Floyd-Warshall','Kruskal, Prim'],cl:'P-MR3-05 Dijkstra, P-MR3-06 cây khung, P-MR3-07 đếm cầu (chạy ở chế độ Chạy C++).',v:[['vi','thuật toán Dijkstra C++'],['en','William Fiset Dijkstra'],['en','Abdul Bari Kruskal Prim']],r:[['VisuAlgo: Single-source shortest paths',VA('sssp')],['VisuAlgo: Minimum spanning tree',VA('mst')],['cp-algorithms: Dijkstra',CPA('graph/dijkstra.html')],['cp-algorithms: Kruskal',CPA('graph/mst_kruskal.html')]],p:[['L','Network Delay Time','network-delay-time',2],['L','Path With Minimum Effort','path-with-minimum-effort',2],['L','Cheapest Flights Within K Stops','cheapest-flights-within-k-stops',2],['L','Min Cost to Connect All Points','min-cost-to-connect-all-points',2],['L','Critical Connections in a Network','critical-connections-in-a-network',3],['C','Shortest Routes I',1671,2],['C','Shortest Routes II',1672,2],['C','Flight Discount',1195,2],['C','Road Reparation',1675,2],['F','Codeforces: shortest paths, rating 1400–1800',CF('shortest paths','1400-1800'),3],['K','P-MR3-05 → P-MR3-07','',2]]},
+dsu:{n:'Disjoint Set Union',s:'DSU',g:'ds',h:4,learn:['find có nén đường, union theo kích thước','Đếm thành phần, phát hiện chu trình'],cl:null,v:[['vi','disjoint set union DSU C++'],['en','William Fiset union find']],r:[['VisuAlgo: Union-Find',VA('ufds')],['cp-algorithms: Disjoint Set Union',CPA('data_structures/disjoint_set_union.html')]],p:[['L','Redundant Connection','redundant-connection',2],['L','Accounts Merge','accounts-merge',2],['L','Satisfiability of Equality Equations','satisfiability-of-equality-equations',2],['L','Most Stones Removed with Same Row or Column','most-stones-removed-with-same-row-or-column',2],['C','Road Construction',1676,2],['F','Codeforces EDU: Disjoint Sets Union','https://codeforces.com/edu/courses',2]]},
+seg:{n:'Segment tree & Fenwick',s:'Segment tree',g:'ds',h:8,learn:['Truy vấn đoạn, cập nhật điểm','Fenwick (BIT)','Lazy propagation (nâng cao)'],cl:null,v:[['vi','segment tree cây phân đoạn'],['en','William Fiset segment tree'],['en','William Fiset fenwick tree']],r:[['VisuAlgo: Segment Tree',VA('segmenttree')],['VisuAlgo: Fenwick Tree',VA('fenwicktree')],['cp-algorithms: Segment Tree',CPA('data_structures/segment_tree.html')],['cp-algorithms: Fenwick Tree',CPA('data_structures/fenwick.html')]],p:[['L','Range Sum Query 2D - Immutable','range-sum-query-2d-immutable',2],['L','Range Sum Query - Mutable','range-sum-query-mutable',2],['L','Count of Range Sum','count-of-range-sum',3],['C','Static Range Minimum Queries',1647,1],['C','Dynamic Range Sum Queries',1648,2],['C','Dynamic Range Minimum Queries',1649,2],['C','Range Update Queries',1651,2],['C','Forest Queries',1652,2],['F','Codeforces EDU: Segment Tree','https://codeforces.com/edu/courses',3]]},
+trie:{n:'Trie & so khớp xâu (KMP, Z)',s:'Trie & KMP',g:'ds',h:6,learn:['Trie: chèn, tìm theo tiền tố','Prefix function (KMP)','Z-function'],cl:'P-MR1-05 tìm mẫu, P-MR1-07 chu kỳ xâu.',v:[['vi','thuật toán KMP so khớp chuỗi'],['en','NeetCode implement trie'],['en','KMP algorithm explained']],r:[['cp-algorithms: Prefix function (KMP)',CPA('string/prefix-function.html')],['cp-algorithms: Z-function',CPA('string/z-function.html')]],p:[['L','Implement Trie','implement-trie-prefix-tree',2],['L','Design Add and Search Words','design-add-and-search-words-data-structure',2],['L','Find the Index of the First Occurrence','find-the-index-of-the-first-occurrence-in-a-string',1],['L','Repeated Substring Pattern','repeated-substring-pattern',1],['L','Longest Happy Prefix','longest-happy-prefix',3],['L','Word Search II','word-search-ii',3],['C','String Matching',1753,2],['C','Finding Borders',1732,2],['C','Word Combinations',1731,3]]},
+bit:{n:'Thao tác bit',s:'Bit',g:'algo',h:4,learn:['AND, OR, XOR, dịch bit','Duyệt tập con bằng bitmask'],cl:null,v:[['vi','thao tác bit bitmask C++'],['en','bit manipulation NeetCode']],r:[['VisuAlgo: Bitmask',VA('bitmask')]],p:[['L','Single Number','single-number',1],['L','Number of 1 Bits','number-of-1-bits',1],['L','Counting Bits','counting-bits',1],['L','Missing Number','missing-number',1],['L','Reverse Bits','reverse-bits',1],['L','Sum of Two Integers','sum-of-two-integers',2],['C','Bit Strings',1617,1],['F','Codeforces: bitmasks, rating 1000–1500',CF('bitmasks','1000-1500'),2]]},
+math:{n:'Số học: nguyên tố, GCD, modulo',s:'Số học',g:'algo',h:6,learn:['Sàng Eratosthenes, đếm ước','Euclid, LCM','Lũy thừa nhanh, modulo, tổ hợp'],cl:'P-L1-02, P-L1-04, P-L1-08, P-L2-03 lũy thừa nhanh.',v:[['vi','sàng nguyên tố Eratosthenes C++'],['en','number theory for competitive programming']],r:[['cp-algorithms: Sieve of Eratosthenes',CPA('algebra/sieve-of-eratosthenes.html')],['cp-algorithms: Euclidean algorithm',CPA('algebra/euclid-algorithm.html')],['cp-algorithms: Binary exponentiation',CPA('algebra/binary-exp.html')]],p:[['L','Count Primes','count-primes',2],['L','Happy Number','happy-number',1],['C','Exponentiation',1095,1],['C','Counting Divisors',1713,2],['C','Common Divisors',1081,2],['C','Binomial Coefficients',1079,2],['F','Codeforces: number theory, rating 1000–1500',CF('number theory','1000-1500'),2],['K','P-L1-02, P-L1-04, P-L1-08, P-L2-03','',1]]}
+};
+const GOALS={school:['Thi môn CTDL&GT',['cpx','sort','bs','hash','rec','bt','dc','ll','sq','tree','heap','greedy','dp','graph']],interview:['Phỏng vấn',['cpx','arr','hash','str','bs','ll','sq','rec','bt','tree','heap','graph','greedy','dp','trie','bit']],cp:['Lập trình thi đấu',['cpx','arr','sort','bs','math','rec','bt','greedy','dp','graph','sp','dsu','seg','str','bit']],general:['Nền tảng vững',['cpx','arr','str','sort','bs','hash','rec','bt','dc','ll','sq','tree','heap','greedy','dp','graph','sp']]};
+const LEVELS={new:['Mới bắt đầu',1.3],mid:['Đã biết cơ bản',1],adv:['Khá',.65]};
+const STYLES={video:['Xem video nhiều',1],mix:['Cân bằng',1.1],practice:['Làm nhiều bài',1.25]};
+const today=()=>new Date().toISOString().slice(0,10);
+const def=()=>({v:1,profile:{goal:'school',level:'new',style:'mix',hpw:8,start:today(),plat:['K','L','C','F','V','H'],vlang:['vi','en'],hard:'show'},order:GOALS.school[1].slice(),done:{},custom:{}});
+let S=def();
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const safe=u=>/^https:\/\//.test(u||'')?u:'';
+const yt=q=>'https://www.youtube.com/results?search_query='+encodeURIComponent(q);
+const purl=(pf,ref)=>pf==='L'?'https://leetcode.com/problems/'+ref+'/':pf==='C'?'https://cses.fi/problemset/task/'+ref:pf==='K'?CL:ref;
+const $=id=>document.getElementById(id);
+const open=new Set();
+
+function items(id){
+  const t=T[id],P=S.profile,out=[];
+  if(!t)return out;
+  t.v.forEach(([l,q])=>{if(P.vlang.includes(l))out.push({k:id+'|v|'+q,kind:'v',title:'YouTube: '+q,url:yt(q),chips:[l==='vi'?'Tiếng Việt':'English']})});
+  t.r.forEach(([n,u])=>out.push({k:id+'|r|'+u+n,kind:'r',title:n,url:u,chips:[]}));
+  out.push({k:id+'|r|vnoi',kind:'r',title:'VNOI Wiki (tiếng Việt): tìm “'+t.s+'”',url:'https://wiki.vnoi.info/',chips:[]});
+  t.p.forEach(([pf,n,ref,d])=>{if(!P.plat.includes(pf))return;if(d===3&&P.hard==='hide')return;out.push({k:id+'|p|'+pf+ref+n,kind:'p',title:pf==='K'?'Mở CodeLens: '+n:n,url:purl(pf,ref),chips:[PL[pf]],d})});
+  (S.custom[id]||[]).forEach(c=>out.push({k:c.k,kind:c.kind,title:c.title,url:c.url,chips:[c.platform||'Của bạn'].filter(Boolean),d:c.d,ai:c.ai,custom:true}));
+  return out;
+}
+function plan(){
+  const P=S.profile,f=LEVELS[P.level][1]*STYLES[P.style][1];let cum=0;
+  return S.order.filter(id=>T[id]).map(id=>{const h=Math.max(2,Math.round(T[id].h*f)),a=cum;cum+=h;const it=items(id),dn=it.filter(x=>S.done[x.k]).length;return{id,h,w1:Math.floor(a/P.hpw)+1,w2:Math.max(Math.floor(a/P.hpw)+1,Math.ceil(cum/P.hpw)),it,dn,tot:it.length}});
+}
+const addDays=(d,n)=>{const x=new Date(d+'T00:00:00');x.setDate(x.getDate()+n);return x};
+const fmt=x=>String(x.getDate()).padStart(2,'0')+'/'+String(x.getMonth()+1).padStart(2,'0');
+
+function drawMap(pl){
+  const box=$('map'),W=box.clientWidth||800,n=pl.length;
+  if(!n){box.innerHTML='<div class="empty">Chưa có chặng nào. Chọn mục tiêu rồi bấm Tạo lại lộ trình.</div>';return}
+  const per=Math.max(2,Math.min(n,Math.floor((W-40)/118))),rows=Math.ceil(n/per),rowH=96,pad=Math.min(70,W/(per*2)),H=rows*rowH+20;
+  const step=per>1?(W-2*pad)/(per-1):0;
+  const pts=pl.map((p,i)=>{const r=Math.floor(i/per),c=i%per;return{x:pad+(r%2?per-1-c:c)*step,y:44+r*rowH,r,p}});
+  let seg='',st='';
+  for(let i=1;i<n;i++){const a=pts[i-1],b=pts[i],col='var('+G[T[b.p.id].g][1]+')';
+    if(a.r===b.r)seg+=`<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${col}" stroke-width="8" stroke-linecap="round"/>`;
+    else{const o=a.x>W/2?1:-1,dx=Math.min(pad-6,40)*o;seg+=`<path d="M${a.x} ${a.y} C${a.x+dx*1.6} ${a.y} ${b.x+dx*1.6} ${b.y} ${b.x} ${b.y}" fill="none" stroke="${col}" stroke-width="8" stroke-linecap="round"/>`}}
+  pts.forEach(({x,y,p})=>{const col='var('+G[T[p.id].g][1]+')',fr=p.tot?p.dn/p.tot:0,C=2*Math.PI*13,full=p.tot&&p.dn===p.tot;
+    st+=`<g class="st" data-go="${p.id}" tabindex="0" role="button" aria-label="${esc(T[p.id].n)}"><circle cx="${x}" cy="${y}" r="15" fill="var(--bg)" stroke="${col}" stroke-width="4"/>`+
+    `<circle class="ring" cx="${x}" cy="${y}" r="13" fill="none" stroke="${col}" stroke-width="5" stroke-dasharray="${C*fr} ${C}" transform="rotate(-90 ${x} ${y})" opacity=".55"/>`+
+    (full?`<circle cx="${x}" cy="${y}" r="10" fill="${col}"/>`:'')+
+    `<text x="${x}" y="${y-24}" text-anchor="middle" class="wk">T${p.w1}${p.w2>p.w1?'–'+p.w2:''}</text><text x="${x}" y="${y+34}" text-anchor="middle">${esc(T[p.id].s)}</text></g>`});
+  box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" height="${H}">${seg}${st}</svg>`;
+}
+function seg(elId,name,opts,val,multi){
+  $(elId).innerHTML=Object.entries(opts).map(([k,lab])=>`<input type="${multi?'checkbox':'radio'}" name="${name}" id="${name}-${k}" value="${k}" ${multi?(val.includes(k)?'checked':''):(val===k?'checked':'')}><label for="${name}-${k}">${esc(lab)}</label>`).join('');
+}
+function renderForm(){
+  const P=S.profile;
+  seg('goal','goal',Object.fromEntries(Object.entries(GOALS).map(([k,v])=>[k,v[0]])),P.goal);
+  seg('level','level',Object.fromEntries(Object.entries(LEVELS).map(([k,v])=>[k,v[0]])),P.level);
+  seg('style','style',Object.fromEntries(Object.entries(STYLES).map(([k,v])=>[k,v[0]])),P.style);
+  seg('plat','plat',PL,P.plat,true);
+  seg('vlang','vlang',{vi:'Tiếng Việt',en:'Tiếng Anh'},P.vlang,true);
+  seg('hard','hard',{show:'Hiện',hide:'Ẩn'},P.hard);
+  $('hpw').value=P.hpw;$('hpwv').textContent=P.hpw+' giờ';$('start').value=P.start;
+}
+function render(){
+  const pl=plan(),P=S.profile;
+  const tot=pl.reduce((a,p)=>a+p.tot,0),dn=pl.reduce((a,p)=>a+p.dn,0);
+  const probs=pl.flatMap(p=>p.it.filter(x=>x.kind==='p')),pd=probs.filter(x=>S.done[x.k]).length;
+  const weeks=pl.length?pl[pl.length-1].w2:0,end=weeks?fmt(addDays(P.start,weeks*7-1)):'–';
+  $('stats').innerHTML=`<div class="stat big"><b>${tot?Math.round(dn/tot*100):0}%</b><span>hoàn thành</span></div><div class="stat"><b>${pd}/${probs.length}</b><span>bài tập</span></div><div class="stat"><b>${weeks} tuần</b><span>${pl.reduce((a,p)=>a+p.h,0)} giờ</span></div><div class="stat"><b>${end}</b><span>dự kiến xong</span></div>`;
+  $('legend').innerHTML=Object.values(G).map(([n,c])=>`<span><i style="background:var(${c})"></i>${esc(n)}</span>`).join('');
+  drawMap(pl);
+  $('lh').textContent=`${pl.length} chặng · ${GOALS[P.goal][0]}`;
+  if(!open.size){const f=pl.find(p=>p.dn<p.tot);if(f)open.add(f.id)}
+  $('cards').innerHTML=pl.length?pl.map((p,i)=>card(p,i,pl.length)).join(''):'<div class="empty">Lộ trình đang trống.</div>';
+  $('addsel').innerHTML=Object.keys(T).filter(k=>!S.order.includes(k)).map(k=>`<option value="${k}">${esc(T[k].n)}</option>`).join('')||'<option value="">Đã có đủ chủ đề</option>';
+}
+function card(p,i,n){
+  const t=T[p.id],c='var('+G[t.g][1]+')',P=S.profile,pc=p.tot?Math.round(p.dn/p.tot*100):0;
+  const grp=(kind,lab)=>{const xs=p.it.filter(x=>x.kind===kind);if(!xs.length)return'';return`<div class="grp"><h3>${lab}</h3>${xs.map(x=>{const u=safe(x.url),ck=!!S.done[x.k];return`<div class="res${ck?' ck':''}"><input type="checkbox" data-k="${esc(x.k)}" ${ck?'checked':''} aria-label="Đã xong"><span>${u?`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(x.title)}</a>`:esc(x.title)}</span><span class="chips">${x.chips.map(ch=>`<span class="chip">${esc(ch)}</span>`).join('')}${x.d?`<span class="chip d${x.d}">${['','Dễ','TB','Khó'][x.d]||''}</span>`:''}${x.custom?`<button type="button" class="ghost" style="min-height:26px;padding:0 8px;font-size:12px" data-delc="${esc(x.k)}" data-t="${p.id}" aria-label="Xóa tài liệu">Xóa</button>`:''}</span></div>`}).join('')}</div>`};
+  return`<details class="card${p.tot&&p.dn===p.tot?' done':''}" id="c-${p.id}" style="--c:${c}" ${open.has(p.id)?'open':''}>
+  <summary><span class="dot">${i+1}</span><span><span class="ttl">${esc(t.n)}</span><br><span class="meta">Tuần ${p.w1}${p.w2>p.w1?'–'+p.w2:''} · ${p.h} giờ · ${fmt(addDays(P.start,(p.w1-1)*7))}–${fmt(addDays(P.start,p.w2*7-1))}</span></span><span class="prog"><span class="pct">${p.dn}/${p.tot}</span><span class="bar"><i style="width:${pc}%"></i></span></span></summary>
+  <div class="body"><ul class="learn">${t.learn.map(l=>`<li>${esc(l)}</li>`).join('')}</ul>
+  ${t.cl&&P.plat.includes('K')?`<div class="cl"><b>Trên CodeLens:</b> ${esc(t.cl)}</div>`:''}
+  ${grp('v','Video')}${grp('r','Đọc & xem trực quan')}${grp('p','Bài tập')}
+  <div class="tools"><button type="button" class="ghost" data-mv="-1" data-t="${p.id}" ${i===0?'disabled':''}>Lên</button><button type="button" class="ghost" data-mv="1" data-t="${p.id}" ${i===n-1?'disabled':''}>Xuống</button><button type="button" class="ghost" data-rm="${p.id}">Bỏ chặng</button></div>
+  <form class="addf" data-add="${p.id}"><select id="ak-${p.id}" aria-label="Loại"><option value="v">Video</option><option value="r">Bài đọc</option><option value="p">Bài tập</option></select><input type="text" id="at-${p.id}" placeholder="Tên tài liệu hoặc bài" aria-label="Tên"><input class="full" type="url" id="au-${p.id}" placeholder="https://… (YouTube, LeetCode, Codeforces, …)" aria-label="Liên kết"><button class="full ghost" type="submit">Thêm tài liệu của bạn</button></form>
+  </div></details>`;
+}
+
+// ---- persistence ----
+const LS='dsa-roadmap-v1';
+function persist(){
+  try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}
+}
+function load(o){if(o&&o.v===1&&o.profile&&Array.isArray(o.order)){S=Object.assign(def(),o);S.profile=Object.assign(def().profile,o.profile)}}
+function change(){render();persist()}
+try{const raw=localStorage.getItem(LS);if(raw)load(JSON.parse(raw))}catch(e){}
+
+// ---- events ----
+$('pf').addEventListener('change',e=>{
+  const el=e.target,P=S.profile;
+  if(el.name==='goal'||el.name==='level'||el.name==='style'||el.name==='hard')P[el.name]=el.value;
+  else if(el.name==='plat'||el.name==='vlang')P[el.name]=[...document.querySelectorAll(`input[name=${el.name}]:checked`)].map(x=>x.value);
+  else if(el.id==='start'&&el.value)P.start=el.value;
+  change();
+});
+$('hpw').addEventListener('input',e=>{S.profile.hpw=+e.target.value;$('hpwv').textContent=S.profile.hpw+' giờ';change()});
+$('regen').onclick=()=>{S.order=GOALS[S.profile.goal][1].slice();open.clear();change()};
+$('addt').onclick=()=>{const v=$('addsel').value;if(v&&T[v]){S.order.push(v);open.add(v);change()}};
+$('reset').onclick=()=>$('confirm').classList.add('on');
+$('resetNo').onclick=()=>$('confirm').classList.remove('on');
+$('resetYes').onclick=()=>{S.done={};$('confirm').classList.remove('on');change()};
+document.addEventListener('click',e=>{
+  const g=e.target.closest('[data-go]');
+  if(g){const id=g.dataset.go;open.add(id);render();$('c-'+id)?.scrollIntoView({behavior:'smooth',block:'start'});return}
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.mv){const i=S.order.indexOf(b.dataset.t),j=i+ +b.dataset.mv;if(i>=0&&j>=0&&j<S.order.length){[S.order[i],S.order[j]]=[S.order[j],S.order[i]];change()}}
+  else if(b.dataset.rm){S.order=S.order.filter(x=>x!==b.dataset.rm);open.delete(b.dataset.rm);change()}
+  else if(b.dataset.delc){const t=b.dataset.t;S.custom[t]=(S.custom[t]||[]).filter(c=>c.k!==b.dataset.delc);delete S.done[b.dataset.delc];change()}
+});
+document.addEventListener('keydown',e=>{const g=e.target.closest?.('[data-go]');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();g.dispatchEvent(new MouseEvent('click',{bubbles:true}))}});
+document.addEventListener('change',e=>{const k=e.target.dataset?.k;if(k===undefined)return;if(e.target.checked)S.done[k]=1;else delete S.done[k];change()});
+document.addEventListener('toggle',e=>{const d=e.target;if(d.classList?.contains('card')){const id=d.id.slice(2);d.open?open.add(id):open.delete(id)}},true);
+document.addEventListener('submit',e=>{
+  const f=e.target.closest('[data-add]');if(!f)return;e.preventDefault();
+  const id=f.dataset.add,title=$('at-'+id).value.trim(),url=$('au-'+id).value.trim();
+  if(!title){$('at-'+id).focus();return}
+  if(url&&!safe(url)){$('au-'+id).setCustomValidity('Liên kết cần bắt đầu bằng https://');$('au-'+id).reportValidity();$('au-'+id).setCustomValidity('');return}
+  let host='';try{host=url?new URL(url).hostname.replace(/^www\./,''):''}catch(_){}
+  (S.custom[id]=S.custom[id]||[]).push({k:id+'|c|'+Date.now(),kind:$('ak-'+id).value,title,url,platform:host||'Của bạn'});
+  open.add(id);change();
+});
+
+
+renderForm();render();
+const ro=new ResizeObserver(()=>drawMap(plan()));ro.observe($('map'));
+
+}
+</script>
+
+</body>
+</html>

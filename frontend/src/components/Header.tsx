@@ -1,4 +1,4 @@
-import { Code, RefreshCw, BookOpen, Bot, ClipboardList } from 'lucide-react';
+import { Code, RefreshCw, BookOpen, Bot, ClipboardList, Route } from 'lucide-react';
 import { ThemeToggle } from './ThemeToggle';
 import { Sample } from '../data/samples';
 import { useState } from 'react';
@@ -37,7 +37,14 @@ export function Header({ theme, toggleTheme, onOpenExerciseBank, isBackendAvaila
       </div>
       
       <div className="flex flex-wrap items-center gap-4">
-        <button 
+        <a
+          href="./lo-trinh/"
+          className="flex items-center gap-2 px-4 py-2 bg-purple-500/10 text-purple-600 dark:text-purple-400 hover:bg-purple-500/20 border border-purple-500/30 rounded-md font-medium text-sm transition-colors"
+        >
+          <Route size={18} />
+          Lộ trình học
+        </a>
+        <button
           onClick={onOpenExerciseBank}
           className="flex items-center gap-2 px-4 py-2 bg-blue-500/10 text-blue-500 hover:bg-blue-500/20 border border-blue-500/30 rounded-md font-medium text-sm transition-colors"
         >
