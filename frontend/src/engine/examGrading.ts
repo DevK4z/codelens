@@ -2,6 +2,7 @@ import { PRESET_SPECS, chapterRank, resolveExam, roundPoints } from '../data/exa
 import type { CodeProblem, Exam, ExamSpec } from '../data/exams.ts';
 import { DEFAULT_LANGUAGE, isExamLanguage } from '../data/languages.ts';
 import type { ExamLanguage } from '../data/languages.ts';
+import { hasValidSeal, withSeal } from './proctoring.ts';
 
 export type TestVerdict = 'AC' | 'WA' | 'TLE' | 'CE' | 'RE' | 'ERR';
 
@@ -26,7 +27,13 @@ export interface ExamSession {
   violations: { at: number; reason: string }[];
   flags: string[]; // id bài được đánh dấu "xem lại"
   submittedAt?: number;
-  submitReason?: 'manual' | 'timeout' | 'violations';
+  submitReason?: 'manual' | 'timeout' | 'violations' | 'tampered';
+  /** Dữ liệu đọc lại từ storage không khớp chữ ký (bị sửa ngoài ứng dụng). Giữ nguyên khi lưu lại. */
+  tampered?: boolean;
+  /** Số ms bù cho đồng hồ máy bị chỉnh lùi (xem ExamClock). */
+  clockOffset?: number;
+  /** Mốc giờ hiệu lực lớn nhất đã thấy, để phát hiện chỉnh lùi giờ trong lúc trang đóng. */
+  lastSeenAt?: number;
 }
 
 export const EXAM_SESSION_KEY = 'codelens.exam-session.v1';
@@ -148,13 +155,19 @@ export function loadSession(store = storage()): ExamSession | null {
     const langs = languageRecord(s.langs);
     if (langs) session.langs = langs;
     if (typeof s.submittedAt === 'number') session.submittedAt = s.submittedAt;
-    if (s.submitReason === 'manual' || s.submitReason === 'timeout' || s.submitReason === 'violations') session.submitReason = s.submitReason;
+    if (s.submitReason === 'manual' || s.submitReason === 'timeout' || s.submitReason === 'violations' || s.submitReason === 'tampered') session.submitReason = s.submitReason;
+    if (typeof s.clockOffset === 'number' && s.clockOffset > 0) session.clockOffset = s.clockOffset;
+    if (typeof s.lastSeenAt === 'number') session.lastSeenAt = s.lastSeenAt;
+    // Chữ ký sai/thiếu, hoặc giờ kết thúc bị kéo dài quá thời lượng đề: đánh dấu và cắt về đúng thời lượng.
+    const maxEnd = session.startedAt + spec.durationMinutes * 60_000;
+    if (s.tampered === true || !hasValidSeal(s) || session.endsAt > maxEnd + 1000) session.tampered = true;
+    if (session.endsAt > maxEnd) session.endsAt = maxEnd;
     return session;
   } catch { return null; }
 }
 
 export function saveSession(session: ExamSession, store = storage()): boolean {
-  try { store?.setItem(EXAM_SESSION_KEY, JSON.stringify(session)); return !!store; } catch { return false; }
+  try { store?.setItem(EXAM_SESSION_KEY, JSON.stringify(withSeal(session))); return !!store; } catch { return false; }
 }
 
 export function clearSession(store = storage()): void {
@@ -178,6 +191,8 @@ export interface ExamHistoryEntry {
   verdicts?: Record<string, TestVerdict[]>;
   /** Ngôn ngữ của từng bài đã nộp (bài không có = C++). */
   langs?: Record<string, ExamLanguage>;
+  /** Không xác minh được: phiên thi bị sửa, hoặc bản ghi thiếu/sai chữ ký (sửa tay, hay lưu từ bản cũ). */
+  unverified?: boolean;
 }
 
 /** Giới hạn mỗi bài để lịch sử 30 lần làm vẫn vừa localStorage. */
@@ -201,6 +216,7 @@ export function historyEntry(exam: Exam, session: ExamSession, max: number): Exa
       return resultIsFresh(r, session.codes[p.id] ?? p.starterCode, problemLanguage(session, p.id)) ? [[p.id, r.verdicts]] : [];
     })),
     ...(languageRecord(session.langs) ? { langs: languageRecord(session.langs) } : {}),
+    ...(session.tampered ? { unverified: true } : {}),
   };
 }
 
@@ -212,7 +228,9 @@ export function loadHistory(store = storage()): ExamHistoryEntry[] {
     return list.flatMap((e: Partial<ExamHistoryEntry> | null) => {
       const spec = e && normalizeSpec(e.spec);
       if (!e || !spec || typeof e.id !== 'string' || typeof e.score !== 'number' || typeof e.at !== 'number' || !Array.isArray(e.byChapter)) return [];
-      const entry: ExamHistoryEntry = { ...(e as ExamHistoryEntry), spec };
+      const entry: ExamHistoryEntry & { seal?: unknown } = { ...(e as ExamHistoryEntry), spec };
+      delete entry.seal;
+      if (e.unverified === true || !hasValidSeal(e)) entry.unverified = true; else delete entry.unverified;
       const codes = stringRecord(e.codes);
       const verdicts = verdictRecord(e.verdicts);
       if (codes) entry.codes = codes; else delete entry.codes;
@@ -253,7 +271,7 @@ export function recordHistory(entry: ExamHistoryEntry, store = storage()): ExamH
   // Bộ nhớ đầy: bỏ dần code của các lần làm cũ nhất (vẫn giữ điểm) rồi thử lại.
   for (let keep = list.length; keep >= 0; keep--) {
     const trimmed = list.map((e, i) => (i < keep ? e : { ...e, codes: undefined }));
-    try { store?.setItem(EXAM_HISTORY_KEY, JSON.stringify(trimmed)); return trimmed; }
+    try { store?.setItem(EXAM_HISTORY_KEY, JSON.stringify(trimmed.map(e => withSeal(e)))); return trimmed; }
     catch { /* Storage may be blocked or full. */ }
   }
   return list;

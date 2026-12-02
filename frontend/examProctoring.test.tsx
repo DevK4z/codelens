@@ -18,7 +18,7 @@ mock.module('./src/components/CodeEditor.tsx', {
 });
 const { ExamMode } = await import('./src/components/ExamMode.tsx');
 const { generateExamSpec } = await import('./src/data/exams.ts');
-const { createSession, saveSession, loadSession } = await import('./src/engine/examGrading.ts');
+const { EXAM_SESSION_KEY, createSession, saveSession, loadSession } = await import('./src/engine/examGrading.ts');
 
 function seed() {
   cleanup();
@@ -80,4 +80,34 @@ test('the builder offers a stricter auto-submit threshold for proctored exams', 
   fireEvent.click(screen.getByRole('button', { name: /Tạo đề/ }));
   await waitFor(() => assert.match(document.body.textContent ?? '', /Đủ 1 lần vi phạm/));
   assert.match(document.body.textContent ?? '', /một màn hình/);
+});
+
+test('the exam screen carries a watermark with the session code', async () => {
+  seed();
+  render(React.createElement(ExamMode, { theme: 'dark', onExit: () => {} }));
+  await ready();
+  const mark = screen.getByTestId('exam-watermark');
+  assert.match(mark.getAttribute('data-code') ?? '', /^[0-9A-Z]{6}$/);
+  assert.match(mark.style.backgroundImage, /CodeLens/);
+});
+
+test('changing the session in storage from outside counts as a violation and marks the result', async () => {
+  seed();
+  render(React.createElement(ExamMode, { theme: 'dark', onExit: () => {} }));
+  await ready();
+  await new Promise(r => setTimeout(r, 600));
+  dom.window.dispatchEvent(new dom.window.StorageEvent('storage', { key: EXAM_SESSION_KEY }));
+  await waitFor(() => assert.ok(violations().includes('Dữ liệu bài thi bị sửa từ bên ngoài trang thi')));
+  assert.equal(loadSession()?.tampered, true);
+});
+
+test('a proctored session edited by hand is submitted on load and flagged as unverified', async () => {
+  seed();
+  const raw = JSON.parse(localStorage.getItem(EXAM_SESSION_KEY)!);
+  raw.endsAt += 3_600_000;
+  localStorage.setItem(EXAM_SESSION_KEY, JSON.stringify(raw));
+  render(React.createElement(ExamMode, { theme: 'dark', onExit: () => {} }));
+  await waitFor(() => assert.ok(screen.getByRole('dialog', { name: 'Kết quả bài thi' })), { timeout: 3000 });
+  assert.match(document.body.textContent ?? '', /Kết quả chưa được xác minh/);
+  assert.equal(loadSession()?.submitReason, 'tampered');
 });

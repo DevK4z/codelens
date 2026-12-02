@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { InsertGuard, TabLock, changedSegments, devtoolsLikelyOpen, hasExtendedScreen } from './src/engine/proctoring.ts';
+import { ExamClock, InsertGuard, TabLock, changedSegments, devtoolsLikelyOpen, hasExtendedScreen, hasValidSeal, sessionCode, withSeal } from './src/engine/proctoring.ts';
+import { EXAM_HISTORY_KEY, EXAM_SESSION_KEY, createSession, historyEntry, loadHistory, loadSession, recordHistory, saveSession } from './src/engine/examGrading.ts';
+import { generateExamSpec, resolveExam } from './src/data/exams.ts';
 import type { ChannelLike } from './src/engine/proctoring.ts';
 
 const starter = '#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    // Viết lời giải ở đây\n\n    return 0;\n}';
@@ -94,4 +96,105 @@ test('without BroadcastChannel the tab simply owns the exam', () => {
   let owned = false;
   new TabLock(() => null).acquire({ onOwned: () => { owned = true; }, onLocked: () => {}, onIntruder: () => {} });
   assert.equal(owned, true);
+});
+
+function memoryStore() {
+  const data = new Map<string, string>();
+  return {
+    getItem: (k: string) => data.get(k) ?? null,
+    setItem: (k: string, v: string) => { data.set(k, v); },
+    removeItem: (k: string) => { data.delete(k); },
+  };
+}
+const edit = (store: ReturnType<typeof memoryStore>, key: string, fn: (v: any) => void) => {
+  const v = JSON.parse(store.getItem(key)!);
+  fn(v);
+  store.setItem(key, JSON.stringify(v));
+};
+
+test('a seal survives a JSON round trip and breaks on any edit', () => {
+  const sealed = JSON.parse(JSON.stringify(withSeal({ a: 1, b: 'x', c: [1, 2], d: undefined })));
+  assert.equal(hasValidSeal(sealed), true);
+  assert.equal(hasValidSeal({ ...sealed, a: 2 }), false);
+  assert.equal(hasValidSeal({ a: 1, b: 'x', c: [1, 2] }), false, 'a missing seal is not valid');
+  assert.equal(hasValidSeal(withSeal({ ...sealed, a: 3 })), true, 'withSeal replaces an old seal');
+});
+
+test('a saved session loads clean; edits made outside the app mark it tampered', () => {
+  const spec = generateExamSpec({ chapters: ['L5'], problemCount: 1, proctored: true, maxViolations: 3, seed: 1 });
+  const store = memoryStore();
+  const session = createSession(spec, 1_000_000);
+  session.violations.push({ at: 1_000_500, reason: 'x' });
+  saveSession(session, store);
+  assert.equal(loadSession(store)?.tampered, undefined);
+
+  edit(store, EXAM_SESSION_KEY, v => { v.violations = []; });
+  const wiped = loadSession(store)!;
+  assert.equal(wiped.tampered, true);
+  // Re-saving keeps the mark: the seal cannot be used to launder the edit.
+  saveSession(wiped, store);
+  assert.equal(loadSession(store)?.tampered, true);
+});
+
+test('an extended deadline is cut back to the exam duration', () => {
+  const spec = generateExamSpec({ chapters: ['L5'], problemCount: 1, proctored: false, maxViolations: 3, seed: 1 });
+  const store = memoryStore();
+  saveSession(createSession(spec, 0), store);
+  edit(store, EXAM_SESSION_KEY, v => { v.endsAt += 3_600_000; });
+  const s = loadSession(store)!;
+  assert.equal(s.endsAt, spec.durationMinutes * 60_000);
+  assert.equal(s.tampered, true);
+});
+
+test('history entries are sealed; edited or legacy entries are unverified', () => {
+  const spec = generateExamSpec({ chapters: ['L5'], problemCount: 1, proctored: true, maxViolations: 3, seed: 1 });
+  const exam = resolveExam(spec)!;
+  const store = memoryStore();
+  const session = { ...createSession(spec, 0), submittedAt: 60_000 };
+  recordHistory(historyEntry(exam, session, 10), store);
+  assert.equal(loadHistory(store)[0].unverified, undefined);
+  assert.equal('seal' in loadHistory(store)[0], false, 'the seal stays in storage');
+
+  edit(store, EXAM_HISTORY_KEY, list => { list[0].score = 10; });
+  assert.equal(loadHistory(store)[0].unverified, true);
+  // Recording another attempt re-seals the old one but keeps it unverified.
+  recordHistory(historyEntry(exam, { ...session, startedAt: 1, submittedAt: 120_000 }, 10), store);
+  const list = loadHistory(store);
+  assert.deepEqual(list.map(e => !!e.unverified), [false, true]);
+
+  const tampered = { ...session, startedAt: 2, submittedAt: 180_000, tampered: true };
+  assert.equal(historyEntry(exam, tampered, 10).unverified, true);
+});
+
+test('ExamClock compensates when the system clock is set back, not when it jumps forward', () => {
+  let wall = 1_000_000, mono = 0;
+  const clock = new ExamClock(0, () => wall, () => mono);
+  wall += 500; mono += 500;
+  assert.equal(clock.tick(), 0);
+  assert.equal(clock.now, 1_000_500);
+
+  // Clock set back 10 minutes: the effective time keeps going.
+  mono += 500; wall += 500 - 600_000;
+  assert.equal(clock.tick(), 600_000);
+  assert.equal(clock.now, 1_001_000);
+
+  // Small NTP corrections and sleep (forward jump) are ignored.
+  mono += 500; wall += 500 - 1000;
+  assert.equal(clock.tick(), 0);
+  wall += 3_600_000;
+  assert.equal(clock.tick(), 0);
+});
+
+test('ExamClock.catchUp detects a clock set back while the page was closed', () => {
+  const clock = new ExamClock(0, () => 5_000_000, () => 0);
+  assert.equal(clock.catchUp(undefined), 0);
+  assert.equal(clock.catchUp(5_002_000), 0, 'within tolerance');
+  assert.equal(clock.catchUp(5_600_000), 600_000);
+  assert.equal(clock.now, 5_600_000);
+});
+
+test('session codes are short, stable and differ between attempts', () => {
+  assert.match(sessionCode('exam', 1), /^[0-9A-Z]{6}$/);
+  assert.equal(sessionCode('exam', 1), sessionCode('exam', 1));
+  assert.notEqual(sessionCode('exam', 1), sessionCode('exam', 2));
 });
