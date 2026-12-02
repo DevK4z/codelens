@@ -111,3 +111,98 @@ export class TabLock {
     if (this.channel) { this.channel.onmessage = null; this.channel.close(); this.channel = null; }
   }
 }
+
+// ---------------- Niêm phong dữ liệu & đồng hồ ----------------
+
+const SEAL_PEPPER = 'codelens.exam.seal.v1|';
+
+function mix53(text: string, seed: number): string {
+  let h1 = 0xdeadbeef ^ seed, h2 = 0x41c6ce57 ^ seed;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507);
+  h1 ^= Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507);
+  h2 ^= Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+
+/**
+ * Chữ ký của dữ liệu lưu trong trình duyệt. Không phải mật mã (khóa nằm trong mã nguồn), chỉ để phát hiện
+ * việc sửa tay localStorage (đổi giờ kết thúc, xóa vi phạm, sửa điểm...) rồi tải lại trang.
+ */
+export function sealOf(text: string): string {
+  const s = SEAL_PEPPER + text;
+  return `${mix53(s, 1)}.${mix53(s, 0x9e3779b9)}`;
+}
+
+/** Gắn chữ ký `seal` vào object (bỏ chữ ký cũ nếu có). */
+export function withSeal<T extends object>(value: T): T & { seal: string } {
+  const rest = { ...value } as T & { seal?: string };
+  delete rest.seal;
+  return { ...rest, seal: sealOf(JSON.stringify(rest)) };
+}
+
+/** true khi object đọc từ JSON có chữ ký khớp với nội dung. */
+export function hasValidSeal(raw: unknown): boolean {
+  if (!raw || typeof raw !== 'object') return false;
+  const rest = { ...raw } as { seal?: unknown };
+  const seal = rest.seal;
+  delete rest.seal;
+  return typeof seal === 'string' && seal === sealOf(JSON.stringify(rest));
+}
+
+/** Đồng hồ lệch lùi quá mức này mới bị coi là chỉnh giờ (bỏ qua sai số đồng bộ NTP nhỏ). */
+export const CLOCK_TOLERANCE_MS = 3000;
+
+/**
+ * Đồng hồ thi chống chỉnh giờ hệ thống: so Date.now() với đồng hồ đơn điệu (performance.now()).
+ * Chỉnh lùi giờ máy sẽ bị phát hiện và bù vào `offset`, nên không kéo dài được thời gian làm bài.
+ * Đồng hồ nhảy tới (máy ngủ, chỉnh tới) chỉ làm thí sinh mất giờ nên không cần bù.
+ */
+export class ExamClock {
+  private lastWall: number;
+  private lastMono: number;
+  offset: number;
+  private readonly wall: () => number;
+  private readonly mono: () => number;
+
+  constructor(offset = 0, wall: () => number = Date.now, mono: () => number = () => performance.now()) {
+    this.offset = offset;
+    this.wall = wall;
+    this.mono = mono;
+    this.lastWall = wall();
+    this.lastMono = mono();
+  }
+
+  /** Thời điểm hiệu lực (giờ máy + phần bù). */
+  get now(): number { return this.wall() + this.offset; }
+
+  /** Gọi định kỳ; trả về số ms giờ máy vừa bị chỉnh lùi (0 nếu bình thường) và đã bù vào offset. */
+  tick(): number {
+    const wall = this.wall(), mono = this.mono();
+    const expected = this.lastWall + (mono - this.lastMono);
+    const rewound = wall < expected - CLOCK_TOLERANCE_MS ? expected - wall : 0;
+    this.offset += rewound;
+    this.lastWall = wall;
+    this.lastMono = mono;
+    return rewound;
+  }
+
+  /** Bù khi giờ hiệu lực nhỏ hơn mốc lớn nhất từng thấy (máy bị chỉnh lùi trong lúc trang đóng). */
+  catchUp(lastSeenAt: number | undefined): number {
+    if (!lastSeenAt) return 0;
+    const behind = lastSeenAt - this.now;
+    if (behind <= CLOCK_TOLERANCE_MS) return 0;
+    this.offset += behind;
+    return behind;
+  }
+}
+
+/** Mã phiên ngắn in trên watermark để truy ra ảnh chụp/quay màn hình. */
+export function sessionCode(specId: string, startedAt: number): string {
+  return mix53(`${specId}@${startedAt}`, 7).slice(-6).toUpperCase().padStart(6, '0');
+}

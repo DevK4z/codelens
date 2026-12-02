@@ -16,12 +16,12 @@ import type { ExamLanguage } from '../data/languages';
 import { JudgeUnsupported, executeCode, healthCheck, judgeCode } from '../engine/api';
 import type { JudgeVerdict } from '../engine/api';
 import {
-  chapterBreakdown, clearHistory, clearSession, createSession, formatClock, formatPoints, historyEntry, loadHistory, loadSession,
+  EXAM_SESSION_KEY, chapterBreakdown, clearHistory, clearSession, createSession, formatClock, formatPoints, historyEntry, loadHistory, loadSession,
   outputsMatch, problemLanguage, problemScore, recordHistory, resultIsFresh, saveSession, scoreProblem, totalScore,
 } from '../engine/examGrading';
 import type { ChapterScore, ExamHistoryEntry, ExamSession, ProblemResult, TestVerdict } from '../engine/examGrading';
 import type { ThemeMode } from '../engine/types';
-import { InsertGuard, TabLock, devtoolsLikelyOpen, hasExtendedScreen } from '../engine/proctoring';
+import { ExamClock, InsertGuard, TabLock, devtoolsLikelyOpen, hasExtendedScreen, sessionCode } from '../engine/proctoring';
 
 interface ExamModeProps {
   theme: ThemeMode;
@@ -143,6 +143,8 @@ export function ExamMode({ theme, onExit, initialDraft = null }: ExamModeProps) 
   sessionRef.current = session;
   const submittingRef = useRef(false);
   const lastViolationRef = useRef(0);
+  // Đồng hồ thi chống chỉnh giờ máy (tạo lại cho mỗi phiên đang chạy).
+  const clockRef = useRef<ExamClock | null>(null);
 
   const running = !!session && !!exam && !session.submittedAt;
   const owner = lock === 'owner';
@@ -180,20 +182,21 @@ export function ExamMode({ theme, onExit, initialDraft = null }: ExamModeProps) 
       results[p.id] = await gradeProblem(p, code, language, text => setGrading(`Đang chấm ${p.title}: ${text}`));
     }
     setGrading(null);
-    setSession(prev => prev && { ...prev, results, submittedAt: Date.now(), submitReason: reason });
+    setSession(prev => prev && { ...prev, results, submittedAt: clockRef.current?.now ?? Date.now(), submitReason: reason });
     setNeedFullscreen(false);
     submittingRef.current = false;
     await leaveFullscreen();
   }, []);
 
-  const addViolation = useCallback((reason: string) => {
+  /** `force`: vi phạm độc lập (chỉnh giờ, sửa dữ liệu), không gộp với vi phạm vừa xảy ra. `patch`: thay đổi kèm theo. */
+  const addViolation = useCallback((reason: string, { force = false, patch = {} }: { force?: boolean; patch?: Partial<ExamSession> } = {}) => {
     const s = sessionRef.current;
     if (!s || s.submittedAt || !s.spec.proctored || submittingRef.current) return;
     const t = Date.now();
-    if (t - lastViolationRef.current < 1500) return; // blur + visibilitychange cùng lúc chỉ tính 1 lần
+    if (!force && t - lastViolationRef.current < 1500) return; // blur + visibilitychange cùng lúc chỉ tính 1 lần
     lastViolationRef.current = t;
-    const violations = [...s.violations, { at: t, reason }];
-    const next = { ...s, violations };
+    const violations = [...s.violations, { at: clockRef.current?.now ?? t, reason }];
+    const next = { ...s, ...patch, violations };
     sessionRef.current = next;
     setSession(next);
     const max = s.spec.maxViolations || 3;
@@ -210,7 +213,16 @@ export function ExamMode({ theme, onExit, initialDraft = null }: ExamModeProps) 
   useEffect(() => {
     if (resumedRef.current || !owner) return;
     resumedRef.current = true;
-    if (session && !session.submittedAt && session.spec.proctored && !fullscreenElement()) addViolation('Tải lại hoặc rời trang thi');
+    if (!session || session.submittedAt) return;
+    if (session.tampered) {
+      // Phiên thi bị sửa ngoài ứng dụng: thi có giám sát thì nộp ngay, luyện tập thì chỉ đánh dấu kết quả.
+      if (session.spec.proctored) {
+        setWarning('Dữ liệu bài thi đã bị chỉnh sửa ngoài ứng dụng. Bài thi được nộp ngay và kết quả không được xác nhận.');
+        void submit('tampered');
+      }
+      return;
+    }
+    if (session.spec.proctored && !fullscreenElement()) addViolation('Tải lại hoặc rời trang thi');
   }, [owner]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const addViolationRef = useRef(addViolation);
@@ -226,16 +238,33 @@ export function ExamMode({ theme, onExit, initialDraft = null }: ExamModeProps) 
     return () => tabLock.release();
   }, [running]);
 
-  // Đồng hồ + tự nộp khi hết giờ.
+  // Đồng hồ + tự nộp khi hết giờ. Giờ máy bị chỉnh lùi (lúc đang thi hoặc lúc trang đóng) được bù lại
+  // và tính vi phạm khi thi có giám sát, nên không thể kéo dài thời gian làm bài.
   useEffect(() => {
     if (!running || !owner) return;
+    const first = sessionRef.current;
+    const clock = new ExamClock(first?.clockOffset ?? 0);
+    clockRef.current = clock;
+    const onRewind = (ms: number) => {
+      const patch = { clockOffset: clock.offset, lastSeenAt: clock.now };
+      const reason = `Đồng hồ máy tính bị chỉnh lùi khoảng ${Math.round(ms / 1000)} giây`;
+      if (sessionRef.current?.spec.proctored) addViolationRef.current(reason, { force: true, patch });
+      else update(s => ({ ...s, ...patch }));
+    };
+    const behind = clock.catchUp(first?.lastSeenAt);
+    if (behind) onRewind(behind);
     const id = window.setInterval(() => {
-      const t = Date.now();
+      const rewound = clock.tick();
+      if (rewound) onRewind(rewound);
+      const t = clock.now;
       setNow(t);
-      if (sessionRef.current && t >= sessionRef.current.endsAt) void submit('timeout');
+      const s = sessionRef.current;
+      if (!s) return;
+      if (t >= s.endsAt) { void submit('timeout'); return; }
+      if (t - (s.lastSeenAt ?? 0) >= 5000) update(prev => ({ ...prev, lastSeenAt: Math.max(prev.lastSeenAt ?? 0, t) }));
     }, 500);
-    return () => window.clearInterval(id);
-  }, [running, owner, submit]);
+    return () => { window.clearInterval(id); if (clockRef.current === clock) clockRef.current = null; };
+  }, [running, owner, submit, update]);
 
   // Giám sát (chỉ khi thi có giám sát): thoát toàn màn hình, chuyển tab, rời cửa sổ, phím tắt, dán, chuột phải.
   useEffect(() => {
@@ -277,6 +306,14 @@ export function ExamMode({ theme, onExit, initialDraft = null }: ExamModeProps) 
       screenFlagged = extended;
     }, 1000);
     const noMenu = (e: Event) => e.preventDefault();
+    // Kéo chữ (đề bài, code) ra ứng dụng khác.
+    const noDrag = (e: Event) => { e.preventDefault(); e.stopPropagation(); };
+    // localStorage của phiên thi bị sửa từ ngoài trang (DevTools, tiện ích, tab khác): ghi nhận và đánh dấu.
+    // Bản trong bộ nhớ sẽ được lưu đè lại ngay sau đó.
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== EXAM_SESSION_KEY && e.key !== null) return;
+      addViolation('Dữ liệu bài thi bị sửa từ bên ngoài trang thi', { force: true, patch: { tampered: true } });
+    };
     const beforeUnload = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
     document.addEventListener('fullscreenchange', onFs);
     document.addEventListener('webkitfullscreenchange', onFs);
@@ -291,6 +328,8 @@ export function ExamMode({ theme, onExit, initialDraft = null }: ExamModeProps) 
     document.documentElement.addEventListener('mouseenter', onEnter);
     window.addEventListener('drop', block, true);
     window.addEventListener('contextmenu', noMenu, true);
+    window.addEventListener('dragstart', noDrag, true);
+    window.addEventListener('storage', onStorage);
     window.addEventListener('beforeunload', beforeUnload);
     return () => {
       document.removeEventListener('fullscreenchange', onFs);
@@ -308,6 +347,8 @@ export function ExamMode({ theme, onExit, initialDraft = null }: ExamModeProps) 
       window.clearInterval(probe);
       window.removeEventListener('drop', block, true);
       window.removeEventListener('contextmenu', noMenu, true);
+      window.removeEventListener('dragstart', noDrag, true);
+      window.removeEventListener('storage', onStorage);
       window.removeEventListener('beforeunload', beforeUnload);
     };
   }, [watching, addViolation]);
@@ -356,6 +397,7 @@ export function ExamMode({ theme, onExit, initialDraft = null }: ExamModeProps) 
     void healthCheck().catch(() => {});
     guardsRef.current.clear();
     setLock('owner');
+    clockRef.current = null;
     const s = createSession(nextSpec);
     sessionRef.current = s;
     setSession(s);
@@ -501,6 +543,8 @@ export function ExamMode({ theme, onExit, initialDraft = null }: ExamModeProps) 
             editorRevision={editorRevision} onChange={code => changeCode(problem, index, code)} />
         </main>
       </div>
+
+      {proctored && <Watermark code={sessionCode(session.spec.id, session.startedAt)} at={now} theme={theme} />}
 
       {needFullscreen && !grading && (
         <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/70 p-4" role="alertdialog" aria-label="Yêu cầu toàn màn hình">
@@ -842,7 +886,8 @@ function ExamLobby({ initialDraft, onStart, onExit, startError, history, onClear
                   <Fragment key={h.id}>
                   <tr className="border-t border-[var(--border)]">
                     <td className="py-1.5 pr-3 whitespace-nowrap">{new Date(h.at).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })}</td>
-                    <td className="py-1.5 pr-3">{h.title}{!h.proctored && <span className="ml-1 text-xs text-blue-500">(luyện tập)</span>}</td>
+                    <td className="py-1.5 pr-3">{h.title}{!h.proctored && <span className="ml-1 text-xs text-blue-500">(luyện tập)</span>}
+                      {h.unverified && <span className="ml-1 text-xs text-red-500" title="Bản ghi không có chữ ký hợp lệ: làm trên bản cũ trước khi có niêm phong, hoặc dữ liệu đã bị sửa.">(chưa xác minh)</span>}</td>
                     <td className="py-1.5 pr-3 font-semibold whitespace-nowrap">{formatPoints(h.score)}/{formatPoints(h.max)}</td>
                     <td className="py-1.5 pr-3 whitespace-nowrap">{formatClock(h.durationMs)}</td>
                     <td className="py-1.5 text-right whitespace-nowrap">
@@ -885,6 +930,18 @@ function HistoryReview({ entry }: { entry: ExamHistoryEntry }) {
   );
 }
 
+/** Watermark mờ phủ màn hình thi (không chặn thao tác): mã phiên + giờ, để truy ra ảnh chụp/quay màn hình. */
+function Watermark({ code, at, theme }: { code: string; at: number; theme: ThemeMode }) {
+  const minute = Math.floor(at / 60_000);
+  const url = useMemo(() => {
+    const time = new Date(minute * 60_000).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+    const fill = theme === 'dark' ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)';
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><text x="160" y="95" text-anchor="middle" transform="rotate(-24 160 90)" font-family="monospace" font-size="15" fill="${fill}">CodeLens · ${code} · ${time}</text></svg>`;
+    return `url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}")`;
+  }, [code, minute, theme]);
+  return <div aria-hidden="true" data-testid="exam-watermark" data-code={code} className="absolute inset-0 top-12 z-[5] pointer-events-none select-none" style={{ backgroundImage: url }} />;
+}
+
 function ProctorRules({ maxViolations }: { maxViolations: number }) {
   return (
     <div className="rounded-lg border border-yellow-500/40 bg-yellow-500/10 p-3 text-sm flex flex-col gap-2">
@@ -892,6 +949,8 @@ function ProctorRules({ maxViolations }: { maxViolations: number }) {
       <ul className="list-disc pl-5 flex flex-col gap-1 text-[var(--text-secondary)]">
         <li>Bài thi chạy <strong>toàn màn hình</strong>, chỉ <strong>một màn hình</strong> và chỉ trong <strong>một tab</strong>.</li>
         <li>Bị tính <strong>vi phạm</strong>: thoát toàn màn hình (thêm một lần cho mỗi 15 giây chưa quay lại), chuyển tab/ứng dụng, tải lại trang, mở DevTools, cắm thêm màn hình hoặc rê chuột ra ngoài màn hình thi quá 3 giây, mở bài thi ở tab khác, chụp màn hình.</li>
+        <li>Đồng hồ thi không phụ thuộc giờ máy: <strong>chỉnh lùi giờ</strong> hệ thống bị phát hiện, bị tính vi phạm và không kéo dài được thời gian.</li>
+        <li>Bài làm được <strong>niêm phong</strong> trong trình duyệt: sửa dữ liệu bài thi (localStorage, DevTools, tiện ích) thì bài bị nộp ngay và kết quả ghi là chưa xác minh. Màn hình thi có watermark mã phiên và giờ để truy vết ảnh chụp.</li>
         <li>Không được dán, sao chép, cắt, kéo thả, mở chuột phải. Chèn một khối code lớn bất thường vào editor (ví dụ dán qua đường vòng) bị tính vi phạm và tự hoàn tác.</li>
         <li>Đủ {maxViolations} lần vi phạm, bài thi bị <strong>nộp tự động</strong>. Hết giờ cũng tự động nộp.</li>
         <li>Bài được chấm bằng test ẩn trên backend — cần kết nối backend khi nộp bài.</li>
@@ -931,7 +990,8 @@ function ResultsView({ exam, session, grading, onRegrade, onRetake, onNew, onExi
   const breakdown = chapterBreakdown(exam, session);
   const weak = breakdown.filter(r => r.max > 0 && r.got / r.max < 0.5);
   const hasErr = exam.problems.some(p => session.results[p.id]?.verdicts.includes('ERR'));
-  const reasonText = session.submitReason === 'timeout' ? 'Hết giờ — hệ thống tự nộp.' :
+  const reasonText = session.submitReason === 'tampered' ? 'Dữ liệu bài thi bị chỉnh sửa ngoài ứng dụng — hệ thống tự nộp.' :
+    session.submitReason === 'timeout' ? 'Hết giờ — hệ thống tự nộp.' :
     session.submitReason === 'violations' ? `Vi phạm quy chế ${session.violations.length} lần — hệ thống tự nộp.` : 'Bạn đã nộp bài.';
 
   return (
@@ -943,6 +1003,11 @@ function ResultsView({ exam, session, grading, onRegrade, onRetake, onNew, onExi
         </div>
         <div className="text-4xl font-bold text-[var(--accent)]">{formatPoints(total)}<span className="text-lg text-[var(--text-secondary)]">/{formatPoints(max)}</span></div>
       </header>
+      {session.tampered && (
+        <p role="alert" className="p-3 rounded bg-red-500/15 text-red-500 text-sm flex items-center gap-2">
+          <ShieldAlert size={16} className="shrink-0" /> Kết quả chưa được xác minh: dữ liệu phiên thi đã bị chỉnh sửa ngoài ứng dụng (localStorage, DevTools hoặc tiện ích).
+        </p>
+      )}
       {startError && <p role="alert" className="p-3 rounded bg-red-500/15 text-red-500 text-sm">{startError}</p>}
       {grading && <p className="flex items-center gap-2 text-sm"><LoaderCircle className="animate-spin" size={16} /> {grading}</p>}
       {hasErr && !grading && (
