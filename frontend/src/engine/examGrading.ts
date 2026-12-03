@@ -1,5 +1,5 @@
 import { PRESET_SPECS, chapterRank, resolveExam, roundPoints } from '../data/exams.ts';
-import type { CodeProblem, Exam, ExamSpec } from '../data/exams.ts';
+import type { CodeProblem, Exam, ExamSpec, TheoryItem } from '../data/exams.ts';
 import { DEFAULT_LANGUAGE, isExamLanguage } from '../data/languages.ts';
 import type { ExamLanguage } from '../data/languages.ts';
 import { hasValidSeal, withSeal } from './proctoring.ts';
@@ -24,6 +24,8 @@ export interface ExamSession {
   /** Ngôn ngữ đang dùng cho từng bài; bài không có trong đây dùng C++. */
   langs?: Record<string, ExamLanguage>;
   results: Record<string, ProblemResult>;
+  /** Câu lý thuyết đã chọn: id câu → chỉ số lựa chọn trong options gốc (không phải thứ tự hiển thị). */
+  answers?: Record<string, number>;
   violations: { at: number; reason: string }[];
   flags: string[]; // id bài được đánh dấu "xem lại"
   submittedAt?: number;
@@ -55,7 +57,15 @@ export function scoreProblem(problem: CodeProblem, verdicts: TestVerdict[]): num
   return problem.points * passed / problem.tests.length;
 }
 
-type Graded = Pick<ExamSession, 'results' | 'codes' | 'langs'>;
+type Graded = Pick<ExamSession, 'results' | 'codes' | 'langs' | 'answers'>;
+
+export function questionScore(q: TheoryItem, session: Pick<ExamSession, 'answers'>): number {
+  return session.answers?.[q.id] === q.answer ? q.points : 0;
+}
+
+export function theoryScore(exam: Exam, session: Pick<ExamSession, 'answers'>): number {
+  return exam.questions.reduce((sum, q) => sum + questionScore(q, session), 0);
+}
 
 export function problemLanguage(session: Pick<ExamSession, 'langs'>, problemId: string): ExamLanguage {
   return session.langs?.[problemId] ?? DEFAULT_LANGUAGE;
@@ -73,7 +83,7 @@ export function problemScore(p: CodeProblem, session: Graded): number {
 }
 
 export function totalScore(exam: Exam, session: Graded): number {
-  return roundPoints(exam.problems.reduce((sum, p) => sum + problemScore(p, session), 0));
+  return roundPoints(exam.problems.reduce((sum, p) => sum + problemScore(p, session), 0) + theoryScore(exam, session));
 }
 
 export interface ChapterScore {
@@ -84,6 +94,12 @@ export interface ChapterScore {
 
 export function chapterBreakdown(exam: Exam, session: Graded): ChapterScore[] {
   const map = new Map<string, ChapterScore>();
+  for (const q of exam.questions) {
+    const row = map.get(q.chapter) ?? { chapter: q.chapter, got: 0, max: 0 };
+    row.got += questionScore(q, session);
+    row.max += q.points;
+    map.set(q.chapter, row);
+  }
   for (const p of exam.problems) {
     const row = map.get(p.chapter) ?? { chapter: p.chapter, got: 0, max: 0 };
     row.got += problemScore(p, session);
@@ -110,8 +126,8 @@ function storage(): KeyValueStore | null {
 }
 
 /**
- * Kiểm tra và chuẩn hóa spec đọc từ storage. Đề của bản cũ có phần trắc nghiệm (questionIds):
- * bỏ trắc nghiệm và chia lại thang 10 cho các bài lập trình.
+ * Kiểm tra và chuẩn hóa spec đọc từ storage. Đề của bản rất cũ có phần trắc nghiệm (questionIds, khác với
+ * theoryIds hiện nay): bỏ trắc nghiệm và chia lại thang 10 cho các bài lập trình.
  */
 export function normalizeSpec(raw: unknown): ExamSpec | null {
   const s = raw as Record<string, unknown> | null;
@@ -120,8 +136,10 @@ export function normalizeSpec(raw: unknown): ExamSpec | null {
   const preset = PRESET_SPECS.find(p => p.id === s.id);
   if (preset) return preset;
   const problemIds = s.problemIds.filter((x): x is string => typeof x === 'string');
-  if (!problemIds.length) return null;
   const legacy = 'questionIds' in s;
+  const theoryIds = !legacy && Array.isArray(s.theoryIds) ? s.theoryIds.filter((x): x is string => typeof x === 'string') : [];
+  if (!problemIds.length && !theoryIds.length) return null;
+  const theory = theoryIds.length && typeof s.theoryPoints === 'number' ? { theoryIds, theoryPoints: s.theoryPoints } : {};
   return {
     id: s.id,
     title: s.title,
@@ -130,7 +148,8 @@ export function normalizeSpec(raw: unknown): ExamSpec | null {
     maxViolations: typeof s.maxViolations === 'number' ? s.maxViolations : 3,
     proctored: s.proctored !== false,
     problemIds,
-    problemPoints: !legacy && typeof s.problemPoints === 'number' ? s.problemPoints : 10 / problemIds.length,
+    problemPoints: !legacy && typeof s.problemPoints === 'number' ? s.problemPoints : problemIds.length ? 10 / problemIds.length : 0,
+    ...theory,
   };
 }
 
@@ -154,6 +173,10 @@ export function loadSession(store = storage()): ExamSession | null {
     };
     const langs = languageRecord(s.langs);
     if (langs) session.langs = langs;
+    // Chỉ nhận câu trả lời của câu lý thuyết trong đề (phiên của bản cũ dùng `answers` cho trắc nghiệm đã bỏ).
+    const theory = new Set(spec.theoryIds ?? []);
+    const answers = answerRecord(s.answers, id => theory.has(id));
+    if (answers) session.answers = answers;
     if (typeof s.submittedAt === 'number') session.submittedAt = s.submittedAt;
     if (s.submitReason === 'manual' || s.submitReason === 'timeout' || s.submitReason === 'violations' || s.submitReason === 'tampered') session.submitReason = s.submitReason;
     if (typeof s.clockOffset === 'number' && s.clockOffset > 0) session.clockOffset = s.clockOffset;
@@ -191,6 +214,8 @@ export interface ExamHistoryEntry {
   verdicts?: Record<string, TestVerdict[]>;
   /** Ngôn ngữ của từng bài đã nộp (bài không có = C++). */
   langs?: Record<string, ExamLanguage>;
+  /** Lựa chọn của từng câu lý thuyết (chỉ số trong options gốc). */
+  answers?: Record<string, number>;
   /** Không xác minh được: phiên thi bị sửa, hoặc bản ghi thiếu/sai chữ ký (sửa tay, hay lưu từ bản cũ). */
   unverified?: boolean;
 }
@@ -216,6 +241,7 @@ export function historyEntry(exam: Exam, session: ExamSession, max: number): Exa
       return resultIsFresh(r, session.codes[p.id] ?? p.starterCode, problemLanguage(session, p.id)) ? [[p.id, r.verdicts]] : [];
     })),
     ...(languageRecord(session.langs) ? { langs: languageRecord(session.langs) } : {}),
+    ...(answerRecord(session.answers) ? { answers: answerRecord(session.answers) } : {}),
     ...(session.tampered ? { unverified: true } : {}),
   };
 }
@@ -237,6 +263,8 @@ export function loadHistory(store = storage()): ExamHistoryEntry[] {
       if (verdicts) entry.verdicts = verdicts; else delete entry.verdicts;
       const langs = languageRecord(e.langs);
       if (langs) entry.langs = langs; else delete entry.langs;
+      const answers = answerRecord(e.answers);
+      if (answers) entry.answers = answers; else delete entry.answers;
       return [entry];
     });
   } catch { return []; }
@@ -253,6 +281,13 @@ function stringRecord(value: unknown): Record<string, string> | undefined {
 function languageRecord(value: unknown): Record<string, ExamLanguage> | undefined {
   if (!value || typeof value !== 'object') return undefined;
   const entries = Object.entries(value as Record<string, unknown>).filter((kv): kv is [string, ExamLanguage] => isExamLanguage(kv[1]));
+  return entries.length ? Object.fromEntries(entries) : undefined;
+}
+
+function answerRecord(value: unknown, keep: (id: string) => boolean = () => true): Record<string, number> | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const entries = Object.entries(value as Record<string, unknown>)
+    .filter((kv): kv is [string, number] => keep(kv[0]) && Number.isInteger(kv[1]) && (kv[1] as number) >= 0 && (kv[1] as number) < 4);
   return entries.length ? Object.fromEntries(entries) : undefined;
 }
 
