@@ -7,17 +7,17 @@ import { CodeEditor } from './CodeEditor';
 import { DifficultyBadge } from './DifficultyBadge';
 import { ExamReview } from './ExamReview';
 import {
-  DIFFICULTIES, EXAM_CHAPTERS, EXTRA_CHAPTER_IDS, LECTURE_CHAPTER_IDS, PRESET_EXAMS, PRESET_SPECS, availableProblems, chapterTitle,
-  difficultyLabel, examTotalPoints, generateExamSpec, isDifficulty, resolveExam, suggestDuration,
+  DIFFICULTIES, EXAM_CHAPTERS, EXTRA_CHAPTER_IDS, LECTURE_CHAPTER_IDS, PRESET_EXAMS, PRESET_SPECS, availableProblems, availableQuestions,
+  chapterTitle, difficultyLabel, examTotalPoints, generateExamSpec, isDifficulty, optionOrder, resolveExam, suggestDuration,
 } from '../data/exams';
-import type { CodeProblem, Difficulty, Exam, ExamSpec } from '../data/exams';
+import type { CodeProblem, Difficulty, Exam, ExamSpec, TheoryItem } from '../data/exams';
 import { LANGUAGES, isStarterCode, languageInfo, starterFor } from '../data/languages';
 import type { ExamLanguage } from '../data/languages';
 import { JudgeUnsupported, executeCode, healthCheck, judgeCode } from '../engine/api';
 import type { JudgeVerdict } from '../engine/api';
 import {
   EXAM_SESSION_KEY, chapterBreakdown, clearHistory, clearSession, createSession, formatClock, formatPoints, historyEntry, loadHistory, loadSession,
-  outputsMatch, problemLanguage, problemScore, recordHistory, resultIsFresh, saveSession, scoreProblem, totalScore,
+  outputsMatch, problemLanguage, problemScore, questionScore, recordHistory, resultIsFresh, saveSession, scoreProblem, theoryScore, totalScore,
 } from '../engine/examGrading';
 import type { ChapterScore, ExamHistoryEntry, ExamSession, ProblemResult, TestVerdict } from '../engine/examGrading';
 import type { ThemeMode } from '../engine/types';
@@ -125,7 +125,8 @@ export function ExamMode({ theme, onExit, initialDraft = null }: ExamModeProps) 
     const s = loadSession();
     return !!s && !s.submittedAt && s.spec.proctored;
   });
-  const [current, setCurrent] = useState(0);
+  // Chỉ số bài lập trình đang mở; -1: trang lý thuyết (đề không có lý thuyết thì về bài 1).
+  const [current, setCurrent] = useState(-1);
   const [now, setNow] = useState(Date.now());
   const [grading, setGrading] = useState<string | null>(null);
   const [confirmSubmit, setConfirmSubmit] = useState(false);
@@ -401,7 +402,7 @@ export function ExamMode({ theme, onExit, initialDraft = null }: ExamModeProps) 
     const s = createSession(nextSpec);
     sessionRef.current = s;
     setSession(s);
-    setCurrent(0);
+    setCurrent(-1);
     setNow(Date.now());
     setWarning(null);
     setNeedFullscreen(false);
@@ -412,7 +413,7 @@ export function ExamMode({ theme, onExit, initialDraft = null }: ExamModeProps) 
     if (await enterFullscreen()) setNeedFullscreen(false);
   };
 
-  const resetAll = () => { clearSession(); setSession(null); setCurrent(0); setWarning(null); };
+  const resetAll = () => { clearSession(); setSession(null); setCurrent(-1); setWarning(null); };
 
   const regrade = async () => {
     const s = sessionRef.current;
@@ -466,10 +467,18 @@ export function ExamMode({ theme, onExit, initialDraft = null }: ExamModeProps) 
   }
 
   // ---------- Đang làm bài ----------
-  const index = Math.min(current, exam.problems.length - 1);
-  const problem = exam.problems[index];
+  const hasTheory = exam.questions.length > 0;
+  const onTheory = hasTheory && (current < 0 || exam.problems.length === 0);
+  const index = Math.max(0, Math.min(current, exam.problems.length - 1));
+  const problem = onTheory ? undefined : exam.problems[index];
   const remaining = session.endsAt - now;
   const touchedCount = exam.problems.filter(p => !isStarterCode(session.codes[p.id] ?? p.starterCode)).length;
+  const answeredCount = exam.questions.filter(q => session.answers?.[q.id] !== undefined).length;
+  const chooseAnswer = (q: TheoryItem, option: number) => update(s => ({ ...s, answers: { ...s.answers, [q.id]: option } }));
+  const jumpToQuestion = (id: string) => {
+    setCurrent(-1);
+    window.setTimeout(() => document.getElementById(`theory-${id}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 0);
+  };
   const flags = new Set(session.flags);
   const changeCode = (p: CodeProblem, i: number, code: string) => {
     if (proctored) {
@@ -519,28 +528,54 @@ export function ExamMode({ theme, onExit, initialDraft = null }: ExamModeProps) 
 
       <div className={`flex-1 flex flex-col md:flex-row min-h-0 ${needFullscreen || grading ? 'blur-sm pointer-events-none select-none' : ''}`} aria-hidden={needFullscreen || !!grading}>
         <nav className="md:w-60 shrink-0 border-b md:border-b-0 md:border-r border-[var(--border)] bg-[var(--bg-secondary)] p-3 flex flex-col gap-2 overflow-auto text-sm" aria-label="Danh sách bài">
-          <p className="font-semibold">Bài lập trình ({touchedCount}/{exam.problems.length} đã viết)</p>
+          {hasTheory && (
+            <>
+              <button onClick={() => setCurrent(-1)} aria-current={onTheory}
+                className={`text-left font-semibold px-2 py-1.5 rounded border ${onTheory ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]' : 'border-[var(--border)]'} bg-[var(--bg-panel)]`}>
+                Lý thuyết ({answeredCount}/{exam.questions.length} đã trả lời)
+              </button>
+              <div className="grid grid-cols-6 gap-1" aria-label="Câu lý thuyết">
+                {exam.questions.map((q, i) => {
+                  const done = session.answers?.[q.id] !== undefined;
+                  return (
+                    <button key={q.id} onClick={() => jumpToQuestion(q.id)} aria-label={`Câu ${i + 1}${done ? ' (đã trả lời)' : ''}`}
+                      className={`relative h-7 rounded border text-xs ${done ? 'bg-[var(--accent)] text-white border-[var(--accent)]' : 'bg-[var(--bg-panel)] border-[var(--border)]'}`}>
+                      {i + 1}
+                      {flags.has(q.id) && <Flag size={9} className="absolute -top-1 -right-1 text-orange-500 fill-orange-500" aria-label="đã đánh dấu" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
+          {exam.problems.length > 0 && <p className="font-semibold">Bài lập trình ({touchedCount}/{exam.problems.length} đã viết)</p>}
           <div className="flex md:flex-col gap-1.5 overflow-x-auto">
             {exam.problems.map((p, i) => {
               const touched = !isStarterCode(session.codes[p.id] ?? p.starterCode);
+              const active = !onTheory && index === i;
               return (
-                <button key={p.id} onClick={() => setCurrent(i)} aria-current={index === i} title={`${p.chapter} · ${chapterTitle(p.chapter)} · ${difficultyLabel(p.difficulty)}`}
-                  className={`relative px-2 py-1.5 rounded border text-left text-xs whitespace-nowrap md:whitespace-normal ${index === i ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]' : 'border-[var(--border)]'} ${touched ? 'bg-[var(--accent)] text-white' : 'bg-[var(--bg-panel)]'}`}>
+                <button key={p.id} onClick={() => setCurrent(i)} aria-current={active} title={`${p.chapter} · ${chapterTitle(p.chapter)} · ${difficultyLabel(p.difficulty)}`}
+                  className={`relative px-2 py-1.5 rounded border text-left text-xs whitespace-nowrap md:whitespace-normal ${active ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]' : 'border-[var(--border)]'} ${touched ? 'bg-[var(--accent)] text-white' : 'bg-[var(--bg-panel)]'}`}>
                   Bài {i + 1}. {p.title}
                   {flags.has(p.id) && <Flag size={10} className="absolute -top-1 -right-1 text-orange-500 fill-orange-500" aria-label="đã đánh dấu" />}
                 </button>
               );
             })}
           </div>
-          {flags.size > 0 && <p className="text-xs text-orange-500 flex items-center gap-1"><Flag size={12} /> {flags.size} bài đánh dấu xem lại</p>}
+          {flags.size > 0 && <p className="text-xs text-orange-500 flex items-center gap-1"><Flag size={12} /> {flags.size} mục đánh dấu xem lại</p>}
         </nav>
 
         <main className="flex-1 min-h-0 overflow-auto">
+          {onTheory || !problem ? (
+            <TheoryView questions={exam.questions} seed={session.startedAt} answers={session.answers ?? {}} onAnswer={chooseAnswer}
+              flags={flags} onToggleFlag={toggleFlag} />
+          ) : (
           <ProblemView key={problem.id} problem={problem} index={index} theme={theme}
             flagged={flags.has(problem.id)} onToggleFlag={() => toggleFlag(problem.id)}
             code={session.codes[problem.id] ?? problem.starterCode}
             language={problemLanguage(session, problem.id)} onLanguageChange={language => changeLanguage(problem, language)}
             editorRevision={editorRevision} onChange={code => changeCode(problem, index, code)} />
+          )}
         </main>
       </div>
 
@@ -570,10 +605,12 @@ export function ExamMode({ theme, onExit, initialDraft = null }: ExamModeProps) 
           <div className="max-w-md w-full rounded-lg bg-[var(--bg-panel)] border border-[var(--border)] p-6 flex flex-col gap-4">
             <h3 className="text-lg font-bold">Nộp bài?</h3>
             <p className="text-sm text-[var(--text-secondary)]">
-              Đã viết {touchedCount}/{exam.problems.length} bài. Bài làm sẽ được chấm bằng toàn bộ test (kể cả test ẩn) và không sửa được nữa.
+              {hasTheory && <>Đã trả lời {answeredCount}/{exam.questions.length} câu lý thuyết. </>}
+              {exam.problems.length > 0 && <>Đã viết {touchedCount}/{exam.problems.length} bài. Bài lập trình sẽ được chấm bằng toàn bộ test (kể cả test ẩn). </>}
+              Sau khi nộp không sửa được nữa.
             </p>
             {flags.size > 0 && (
-              <p className="text-sm text-orange-500 flex items-center gap-2"><Flag size={14} /> Còn {flags.size} bài bạn đánh dấu xem lại.</p>
+              <p className="text-sm text-orange-500 flex items-center gap-2"><Flag size={14} /> Còn {flags.size} mục bạn đánh dấu xem lại.</p>
             )}
             <div className="flex justify-end gap-3">
               <button onClick={() => setConfirmSubmit(false)} className="px-4 py-2 rounded border border-[var(--border)]">Tiếp tục làm</button>
@@ -592,6 +629,7 @@ interface BuilderPrefs {
   chapters: string[];
   difficulties: Difficulty[];
   problemCount: number;
+  questionCount: number;
   proctored: boolean;
   durationMinutes: number | null; // null: dùng thời gian gợi ý
   maxViolations: number;
@@ -601,7 +639,7 @@ const PREFS_KEY = 'codelens.exam-builder.v2';
 const VIOLATION_CHOICES = [1, 2, 3, 5];
 const ALL_DIFFICULTIES = DIFFICULTIES.map(d => d.id);
 const DEFAULT_PREFS: BuilderPrefs = {
-  chapters: EXAM_CHAPTERS.map(c => c.id), difficulties: ALL_DIFFICULTIES, problemCount: 3, proctored: true, durationMinutes: null, maxViolations: 3,
+  chapters: EXAM_CHAPTERS.map(c => c.id), difficulties: ALL_DIFFICULTIES, problemCount: 3, questionCount: 10, proctored: true, durationMinutes: null, maxViolations: 3,
 };
 
 function loadPrefs(): BuilderPrefs {
@@ -613,6 +651,7 @@ function loadPrefs(): BuilderPrefs {
       chapters: Array.isArray(p.chapters) ? p.chapters.filter(id => EXAM_CHAPTERS.some(c => c.id === id)) : DEFAULT_PREFS.chapters,
       difficulties: Array.isArray(p.difficulties) ? p.difficulties.filter(isDifficulty) : DEFAULT_PREFS.difficulties,
       problemCount: typeof p.problemCount === 'number' ? p.problemCount : DEFAULT_PREFS.problemCount,
+      questionCount: typeof p.questionCount === 'number' ? p.questionCount : DEFAULT_PREFS.questionCount,
       proctored: typeof p.proctored === 'boolean' ? p.proctored : DEFAULT_PREFS.proctored,
       durationMinutes: typeof p.durationMinutes === 'number' ? p.durationMinutes : null,
       maxViolations: typeof p.maxViolations === 'number' && VIOLATION_CHOICES.includes(p.maxViolations) ? p.maxViolations : DEFAULT_PREFS.maxViolations,
@@ -660,14 +699,18 @@ function ExamLobby({ initialDraft, onStart, onExit, startError, history, onClear
   const levels = prefs.difficulties;
   const avail = levels.length ? availableProblems(prefs.chapters, levels) : 0;
   const count = Math.min(prefs.problemCount, avail);
-  const suggested = suggestDuration(count);
+  const availQ = levels.length ? availableQuestions(prefs.chapters, levels) : 0;
+  const qCount = Math.min(prefs.questionCount, availQ);
+  const suggested = suggestDuration(count, qCount);
   const duration = prefs.durationMinutes ?? suggested;
-  const canGenerate = prefs.chapters.length > 0 && levels.length > 0 && count > 0;
+  const canGenerate = prefs.chapters.length > 0 && levels.length > 0 && count + qCount > 0;
+  const theoryChapters = EXAM_CHAPTERS.filter(c => availableQuestions([c.id]) > 0).map(c => c.id);
 
   const generate = () => {
     if (!canGenerate) return;
     setDraft(generateExamSpec({
-      chapters: prefs.chapters, difficulties: levels, problemCount: count, durationMinutes: duration, proctored: prefs.proctored, maxViolations: prefs.maxViolations,
+      chapters: prefs.chapters, difficulties: levels, problemCount: count, questionCount: qCount, durationMinutes: duration,
+      proctored: prefs.proctored, maxViolations: prefs.maxViolations,
     }));
   };
 
@@ -727,6 +770,7 @@ function ExamLobby({ initialDraft, onStart, onExit, startError, history, onClear
                   const on = prefs.chapters.includes(c.id);
                   const total = availableProblems([c.id]);
                   const matched = levels.length ? availableProblems([c.id], levels) : 0;
+                  const theory = availableQuestions([c.id]);
                   return (
                     <label key={c.id} className={`flex items-start gap-2 p-2.5 rounded border cursor-pointer text-sm ${on ? 'border-[var(--accent)] bg-[var(--accent)]/10' : 'border-[var(--border)] hover:bg-[var(--bg-secondary)]'}`}>
                       <input type="checkbox" checked={on} onChange={() => toggleChapter(c.id)} className="mt-0.5 accent-[var(--accent)]" />
@@ -734,6 +778,7 @@ function ExamLobby({ initialDraft, onStart, onExit, startError, history, onClear
                         <span><strong>{c.id}</strong> · {c.title}</span>
                         <span className="text-xs text-[var(--text-secondary)]">
                           {matched === total ? `${total} bài` : `${matched}/${total} bài đúng độ khó đã chọn`}
+                          {theory > 0 && ` · ${theory} câu lý thuyết`}
                         </span>
                       </span>
                     </label>
@@ -759,9 +804,15 @@ function ExamLobby({ initialDraft, onStart, onExit, startError, history, onClear
 
         <div className="flex flex-wrap gap-x-6 gap-y-3 text-sm">
           <label className="flex flex-col gap-1">
-            <span>Số bài <span className="text-[var(--text-secondary)]">(tối đa {avail})</span></span>
-            <input type="number" min={1} max={Math.max(1, avail)} value={count} className={input}
-              onChange={e => change({ problemCount: clampInt(e.target.value, 1, Math.max(1, avail)) })} />
+            <span>Số bài lập trình <span className="text-[var(--text-secondary)]">(tối đa {avail})</span></span>
+            <input type="number" min={0} max={avail} value={count} className={input} aria-label="Số bài lập trình"
+              onChange={e => change({ problemCount: clampInt(e.target.value, 0, avail) })} />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span>Số câu lý thuyết <span className="text-[var(--text-secondary)]">(tối đa {availQ})</span></span>
+            <input type="number" min={0} max={availQ} value={qCount} className={input} aria-label="Số câu lý thuyết" disabled={availQ === 0}
+              onChange={e => change({ questionCount: clampInt(e.target.value, 0, availQ) })} />
+            {availQ === 0 && <span className="text-xs text-[var(--text-secondary)]">Hiện có câu lý thuyết cho {theoryChapters.join(', ')}.</span>}
           </label>
           <label className="flex flex-col gap-1">
             <span>Thời gian (phút)</span>
@@ -807,7 +858,7 @@ function ExamLobby({ initialDraft, onStart, onExit, startError, history, onClear
             <span className="text-xs text-[var(--text-secondary)]">
               {prefs.chapters.length === 0 ? 'Chọn ít nhất một chương.'
                 : levels.length === 0 ? 'Chọn ít nhất một độ khó.'
-                  : 'Các chương đã chọn không có bài nào ở độ khó này.'}
+                  : 'Chọn ít nhất 1 bài lập trình hoặc 1 câu lý thuyết (các chương và độ khó đã chọn có thể chưa có).'}
             </span>
           )}
         </div>
@@ -818,9 +869,14 @@ function ExamLobby({ initialDraft, onStart, onExit, startError, history, onClear
               <strong>{draftExam.title}</strong>
               <span className="text-[var(--text-secondary)] flex items-center gap-3">
                 <span className="flex items-center gap-1"><Clock size={14} /> {draftExam.durationMinutes} phút</span>
-                <span>{draftExam.problems.length} bài · mỗi bài {formatPoints(draftExam.problems[0].points)} điểm</span>
+                {draftExam.questions.length > 0 && <span>{draftExam.questions.length} câu lý thuyết · mỗi câu {formatPoints(draftExam.questions[0].points)} điểm</span>}
+                {draftExam.problems.length > 0 && <span>{draftExam.problems.length} bài · mỗi bài {formatPoints(draftExam.problems[0].points)} điểm</span>}
               </span>
             </div>
+            {draftExam.questions.length > 0 && (
+              <p>Lý thuyết: {[...new Set(draftExam.questions.map(q => q.chapter))].map(ch =>
+                `${draftExam.questions.filter(q => q.chapter === ch).length} câu ${ch} (${chapterTitle(ch)})`).join(', ')} — trắc nghiệm 4 lựa chọn.</p>
+            )}
             <ol className="list-decimal pl-5 flex flex-col gap-0.5">
               {draftExam.problems.map(p => (
                 <li key={p.id}>{p.title} <DifficultyBadge level={p.difficulty} /> <span className="text-xs text-[var(--text-secondary)]">— {p.chapter} {chapterTitle(p.chapter)}</span></li>
@@ -828,6 +884,9 @@ function ExamLobby({ initialDraft, onStart, onExit, startError, history, onClear
             </ol>
             {count < prefs.problemCount && (
               <p className="text-xs text-orange-500">Các chương và độ khó đã chọn chỉ có {avail} bài nên đề được rút gọn.</p>
+            )}
+            {qCount < prefs.questionCount && availQ > 0 && (
+              <p className="text-xs text-orange-500">Các chương và độ khó đã chọn chỉ có {availQ} câu lý thuyết.</p>
             )}
             {draftExam.proctored && <ProctorRules maxViolations={draftExam.maxViolations} />}
             <button onClick={() => onStart(draft)} className="self-start flex items-center gap-2 px-4 py-2 rounded bg-green-600 text-white font-medium hover:bg-green-700">
@@ -922,11 +981,48 @@ function HistoryReview({ entry }: { entry: ExamHistoryEntry }) {
   const exam = resolveExam(entry.spec);
   if (!exam) return <p className="text-sm text-[var(--text-secondary)]">Đề của lần làm này không còn trong ngân hàng.</p>;
   return (
-    <ExamReview items={exam.problems.map(p => {
-      const code = entry.codes?.[p.id];
-      const verdicts = entry.verdicts?.[p.id];
-      return { problem: p, code, verdicts, language: entry.langs?.[p.id], score: verdicts ? scoreProblem(p, verdicts) : undefined };
-    })} />
+    <div className="flex flex-col gap-3">
+      {exam.questions.length > 0 && <TheoryReview questions={exam.questions} answers={entry.answers ?? {}} />}
+      {exam.problems.length > 0 && (
+        <ExamReview items={exam.problems.map(p => {
+          const code = entry.codes?.[p.id];
+          const verdicts = entry.verdicts?.[p.id];
+          return { problem: p, code, verdicts, language: entry.langs?.[p.id], score: verdicts ? scoreProblem(p, verdicts) : undefined };
+        })} />
+      )}
+    </div>
+  );
+}
+
+/** Xem lại phần lý thuyết: lựa chọn của thí sinh, đáp án đúng và giải thích (hiện theo thứ tự lựa chọn gốc). */
+function TheoryReview({ questions, answers }: { questions: TheoryItem[]; answers: Record<string, number> }) {
+  const got = questions.reduce((sum, q) => sum + questionScore(q, { answers }), 0);
+  const correct = questions.filter(q => answers[q.id] === q.answer).length;
+  return (
+    <section className="rounded-lg border border-[var(--border)] bg-[var(--bg-panel)] p-4 flex flex-col gap-3 text-sm" aria-label="Xem lại lý thuyết">
+      <h4 className="font-semibold">Lý thuyết: đúng {correct}/{questions.length} câu · {formatPoints(got)}/{formatPoints(questions.reduce((s, q) => s + q.points, 0))} điểm</h4>
+      <ol className="flex flex-col gap-3">
+        {questions.map((q, i) => {
+          const chosen = answers[q.id];
+          const ok = chosen === q.answer;
+          return (
+            <li key={q.id} className={`rounded border p-3 flex flex-col gap-2 ${ok ? 'border-green-500/40' : 'border-red-500/40'}`} data-testid={`theory-review-${q.id}`}>
+              <p><strong>Câu {i + 1}.</strong> <span className={ok ? 'text-green-600' : 'text-red-500'}>{ok ? 'Đúng' : chosen === undefined ? 'Chưa trả lời' : 'Sai'}</span> — {q.prompt}</p>
+              {q.code && <pre className="rounded bg-[var(--bg-secondary)] border border-[var(--border)] p-2 font-mono text-xs whitespace-pre overflow-x-auto">{q.code}</pre>}
+              <ul className="flex flex-col gap-1">
+                {q.options.map((opt, k) => (
+                  <li key={k} className={`px-2 py-1 rounded ${k === q.answer ? 'bg-green-500/15' : k === chosen ? 'bg-red-500/15' : ''}`}>
+                    {k === q.answer ? '✓ ' : k === chosen ? '✗ ' : '\u2003'}{opt}
+                    {k === chosen && <span className="text-xs text-[var(--text-secondary)]"> (bạn chọn)</span>}
+                  </li>
+                ))}
+              </ul>
+              <p className="text-xs text-[var(--text-secondary)]"><strong>Giải thích:</strong> {q.explanation}</p>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
   );
 }
 
@@ -1001,7 +1097,12 @@ function ResultsView({ exam, session, grading, onRegrade, onRetake, onNew, onExi
           <h2 className="text-2xl font-bold">{exam.title}</h2>
           <p className="text-sm text-[var(--text-secondary)]">{reasonText} Thời gian làm: {formatClock((session.submittedAt ?? session.startedAt) - session.startedAt)}</p>
         </div>
-        <div className="text-4xl font-bold text-[var(--accent)]">{formatPoints(total)}<span className="text-lg text-[var(--text-secondary)]">/{formatPoints(max)}</span></div>
+        <div className="text-right">
+          <div className="text-4xl font-bold text-[var(--accent)]">{formatPoints(total)}<span className="text-lg text-[var(--text-secondary)]">/{formatPoints(max)}</span></div>
+          {exam.questions.length > 0 && exam.problems.length > 0 && (
+            <p className="text-xs text-[var(--text-secondary)]">Lý thuyết {formatPoints(theoryScore(exam, session))} · Lập trình {formatPoints(total - theoryScore(exam, session))}</p>
+          )}
+        </div>
       </header>
       {session.tampered && (
         <p role="alert" className="p-3 rounded bg-red-500/15 text-red-500 text-sm flex items-center gap-2">
@@ -1029,13 +1130,14 @@ function ResultsView({ exam, session, grading, onRegrade, onRetake, onNew, onExi
 
       <section className="flex flex-col gap-3" aria-label="Xem lại bài làm">
         <h3 className="font-semibold">Xem lại bài làm</h3>
-        <ExamReview items={exam.problems.map(p => {
+        {exam.questions.length > 0 && <TheoryReview questions={exam.questions} answers={session.answers ?? {}} />}
+        {exam.problems.length > 0 && <ExamReview items={exam.problems.map(p => {
           const code = session.codes[p.id] ?? p.starterCode;
           const language = problemLanguage(session, p.id);
           const r = session.results[p.id];
           const fresh = resultIsFresh(r, code, language);
           return { problem: p, code, language, verdicts: fresh ? r.verdicts : undefined, score: problemScore(p, session), message: fresh ? r.message : undefined };
-        })} />
+        })} />}
       </section>
 
       {session.violations.length > 0 && (
@@ -1061,6 +1163,43 @@ function ResultsView({ exam, session, grading, onRegrade, onRetake, onNew, onExi
 }
 
 // ======================= Làm bài =======================
+
+/** Trang lý thuyết: mọi câu trắc nghiệm trên một trang; thứ tự lựa chọn xáo theo phiên thi. */
+function TheoryView({ questions, seed, answers, onAnswer, flags, onToggleFlag }: {
+  questions: TheoryItem[]; seed: number; answers: Record<string, number>; onAnswer: (q: TheoryItem, option: number) => void;
+  flags: Set<string>; onToggleFlag: (id: string) => void;
+}) {
+  return (
+    <div className="max-w-3xl mx-auto p-4 md:p-6 flex flex-col gap-4 text-sm select-none" aria-label="Phần lý thuyết">
+      <p className="text-[var(--text-secondary)]">Phần lý thuyết: {questions.length} câu trắc nghiệm, mỗi câu chọn 1 đáp án đúng, {formatPoints(questions[0]?.points ?? 0)} điểm/câu. Không trừ điểm câu sai.</p>
+      {questions.map((q, i) => (
+        <fieldset key={q.id} id={`theory-${q.id}`} className="rounded-lg border border-[var(--border)] bg-[var(--bg-panel)] p-4 flex flex-col gap-3 scroll-mt-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <legend className="contents">
+              <span className="flex flex-wrap items-center gap-1.5 text-[var(--text-secondary)]">
+                <DifficultyBadge level={q.difficulty} /> Câu {i + 1} · {q.chapter} {chapterTitle(q.chapter)}
+              </span>
+            </legend>
+            <FlagButton flagged={flags.has(q.id)} onToggle={() => onToggleFlag(q.id)} />
+          </div>
+          <p className="font-medium whitespace-pre-wrap">{q.prompt}</p>
+          {q.code && <pre className="rounded bg-[var(--bg-secondary)] border border-[var(--border)] p-3 font-mono text-xs whitespace-pre overflow-x-auto">{q.code}</pre>}
+          <div className="flex flex-col gap-1.5" role="radiogroup" aria-label={`Câu ${i + 1}`}>
+            {optionOrder(seed, q.id, q.options.length).map((k, pos) => {
+              const on = answers[q.id] === k;
+              return (
+                <label key={k} className={`flex items-start gap-2 px-3 py-2 rounded border cursor-pointer ${on ? 'border-[var(--accent)] bg-[var(--accent)]/10' : 'border-[var(--border)] hover:bg-[var(--bg-secondary)]'}`}>
+                  <input type="radio" name={`theory-${q.id}`} checked={on} onChange={() => onAnswer(q, k)} className="mt-0.5 accent-[var(--accent)]" />
+                  <span><strong className="mr-1">{String.fromCharCode(65 + pos)}.</strong>{q.options[k]}</span>
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+      ))}
+    </div>
+  );
+}
 
 function FlagButton({ flagged, onToggle }: { flagged: boolean; onToggle: () => void }) {
   return (

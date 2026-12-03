@@ -1,7 +1,9 @@
-// Chế độ "Làm bài thi" (chỉ bài lập trình): kiểu dữ liệu, danh sách chương, độ khó, đề có sẵn và trình
-// tạo đề theo chương và độ khó. Nội dung bài nằm trong examBank.ts.
+// Chế độ "Làm bài thi" (bài lập trình + phần lý thuyết trắc nghiệm): kiểu dữ liệu, danh sách chương, độ khó,
+// đề có sẵn và trình tạo đề theo chương và độ khó. Nội dung bài nằm trong examBank.ts, câu lý thuyết trong theoryBank.ts.
 import { PROBLEM_BANK } from './examBank.ts';
 import { starterFor } from './languages.ts';
+import { THEORY_BANK, THEORY_MAP } from './theoryBank.ts';
+import type { TheoryQuestion } from './theoryBank.ts';
 
 export interface ExamChapter {
   id: string;
@@ -89,6 +91,13 @@ export interface ExamSpec {
   proctored: boolean;
   problemIds: string[];
   problemPoints: number; // điểm mỗi bài
+  /** Câu lý thuyết (trắc nghiệm). Không đặt tên questionIds: tên đó dành cho đề của bản rất cũ. */
+  theoryIds?: string[];
+  theoryPoints?: number; // điểm mỗi câu lý thuyết
+}
+
+export interface TheoryItem extends TheoryQuestion {
+  points: number;
 }
 
 export interface Exam {
@@ -100,6 +109,7 @@ export interface Exam {
   proctored: boolean;
   chapters: string[];
   problems: CodeProblem[];
+  questions: TheoryItem[];
 }
 
 /** Khung mẫu C++ (ngôn ngữ mặc định); khung của các ngôn ngữ khác nằm trong languages.ts. */
@@ -130,17 +140,21 @@ export const PRESET_SPECS: ExamSpec[] = [
   },
 ];
 
-/** Dựng đề hoàn chỉnh từ spec. Bỏ qua id không còn trong ngân hàng; null nếu đề rỗng. */
+/** Dựng đề hoàn chỉnh từ spec. Bỏ qua id không còn trong ngân hàng; null nếu đề rỗng (không bài, không câu). */
 export function resolveExam(spec: ExamSpec): Exam | null {
   const problems: CodeProblem[] = spec.problemIds.flatMap(id => {
     const p = PROBLEM_MAP.get(id);
     return p ? [{ ...p, points: spec.problemPoints, starterCode: STARTER }] : [];
   });
-  if (!problems.length) return null;
-  const chapters = [...new Set(problems.map(p => p.chapter))].sort((a, b) => chapterRank(a) - chapterRank(b));
+  const questions: TheoryItem[] = (spec.theoryIds ?? []).flatMap(id => {
+    const q = THEORY_MAP.get(id);
+    return q ? [{ ...q, points: spec.theoryPoints ?? 0 }] : [];
+  });
+  if (!problems.length && !questions.length) return null;
+  const chapters = [...new Set([...questions.map(q => q.chapter), ...problems.map(p => p.chapter)])].sort((a, b) => chapterRank(a) - chapterRank(b));
   return {
     id: spec.id, title: spec.title, description: spec.description, durationMinutes: spec.durationMinutes,
-    maxViolations: spec.maxViolations, proctored: spec.proctored, chapters, problems,
+    maxViolations: spec.maxViolations, proctored: spec.proctored, chapters, problems, questions,
   };
 }
 
@@ -151,7 +165,25 @@ export function roundPoints(n: number): number {
 }
 
 export function examTotalPoints(exam: Exam): number {
-  return roundPoints(exam.problems.reduce((sum, p) => sum + p.points, 0));
+  return roundPoints(exam.problems.reduce((sum, p) => sum + p.points, 0) + exam.questions.reduce((sum, q) => sum + q.points, 0));
+}
+
+/** Thang 10 khi đề có cả hai phần: lý thuyết 4 điểm, lập trình 6 điểm. Chỉ một phần thì phần đó 10 điểm. */
+export const THEORY_SHARE = 4;
+
+export function splitPoints(problemCount: number, questionCount: number): { problemPoints: number; theoryPoints: number } {
+  const theoryTotal = questionCount > 0 ? (problemCount > 0 ? THEORY_SHARE : 10) : 0;
+  return {
+    problemPoints: problemCount > 0 ? (10 - theoryTotal) / problemCount : 0,
+    theoryPoints: questionCount > 0 ? theoryTotal / questionCount : 0,
+  };
+}
+
+/** Thứ tự hiển thị 4 lựa chọn của một câu: xáo cố định theo phiên (seed) và câu, không cần lưu thêm. */
+export function optionOrder(seed: number, questionId: string, size = 4): number[] {
+  let h = seed >>> 0;
+  for (let i = 0; i < questionId.length; i++) h = Math.imul(h ^ questionId.charCodeAt(i), 0x01000193) >>> 0;
+  return shuffled([...Array(size).keys()], seededRandom(h));
 }
 
 // ---------------- Trình tạo đề ----------------
@@ -167,9 +199,19 @@ export function availableProblems(chapters: string[], difficulties?: Difficulty[
   return matching(chapters, difficulties).length;
 }
 
-/** Thời gian gợi ý: 20 phút/bài, tối thiểu 15 phút. */
-export function suggestDuration(problemCount: number): number {
-  return Math.max(15, problemCount * 20);
+function matchingQuestions(chapters: string[], difficulties?: Difficulty[]): TheoryQuestion[] {
+  const set = new Set(chapters);
+  const levels = difficulties && difficulties.length ? new Set(difficulties) : null;
+  return THEORY_BANK.filter(q => set.has(q.chapter) && (!levels || levels.has(q.difficulty)));
+}
+
+export function availableQuestions(chapters: string[], difficulties?: Difficulty[]): number {
+  return matchingQuestions(chapters, difficulties).length;
+}
+
+/** Thời gian gợi ý: 20 phút/bài lập trình + 1,5 phút/câu lý thuyết, tối thiểu 15 phút. */
+export function suggestDuration(problemCount: number, questionCount = 0): number {
+  return Math.max(15, problemCount * 20 + Math.ceil(questionCount * 1.5));
 }
 
 /** PRNG có seed (mulberry32) để đề tạo ra tái lập được trong test. */
@@ -193,11 +235,10 @@ function shuffled<T>(items: T[], rnd: () => number): T[] {
   return a;
 }
 
-/** Lấy count bài, chia đều lần lượt qua các chương (chương hết bài thì nhường cho chương khác). */
-function pickSpread(chapters: string[], difficulties: Difficulty[], count: number, rnd: () => number): BankProblem[] {
-  const pool = matching(chapters, difficulties);
+/** Lấy count mục, chia đều lần lượt qua các chương (chương hết thì nhường cho chương khác). */
+function pickSpread<T extends { chapter: string }>(pool: T[], chapters: string[], count: number, rnd: () => number): T[] {
   const groups = shuffled(chapters, rnd).map(ch => shuffled(pool.filter(p => p.chapter === ch), rnd)).filter(g => g.length > 0);
-  const out: BankProblem[] = [];
+  const out: T[] = [];
   while (out.length < count && groups.some(g => g.length > 0)) {
     for (const g of groups) {
       if (out.length >= count) break;
@@ -213,6 +254,8 @@ export interface GenerateOptions {
   /** Rỗng hoặc không truyền: mọi độ khó. */
   difficulties?: Difficulty[];
   problemCount: number;
+  /** Số câu lý thuyết (mặc định 0). */
+  questionCount?: number;
   durationMinutes?: number;
   proctored: boolean;
   maxViolations?: number;
@@ -225,7 +268,13 @@ export function generateExamSpec(opts: GenerateOptions): ExamSpec {
   const chapters = [...new Set(opts.chapters)].filter(ch => EXAM_CHAPTERS.some(c => c.id === ch))
     .sort((a, b) => chapterRank(a) - chapterRank(b));
   const levels = DIFFICULTIES.map(d => d.id).filter(d => opts.difficulties?.includes(d));
-  const problems = pickSpread(chapters, levels, Math.max(0, Math.floor(opts.problemCount)), rnd);
+  const problems = pickSpread(matching(chapters, levels), chapters, Math.max(0, Math.floor(opts.problemCount)), rnd);
+  const questions = pickSpread(matchingQuestions(chapters, levels), chapters, Math.max(0, Math.floor(opts.questionCount ?? 0)), rnd);
+  const { problemPoints, theoryPoints } = splitPoints(problems.length, questions.length);
+  const parts = [
+    ...(questions.length ? [`${questions.length} câu lý thuyết`] : []),
+    ...(problems.length ? [`${problems.length} bài lập trình`] : []),
+  ];
   const scope = chapters.length === EXAM_CHAPTERS.length ? 'tổng hợp'
     : chapters.join(',') === LECTURE_CHAPTER_IDS.join(',') ? 'tổng hợp L1–L9'
       : chapters.join(', ');
@@ -234,12 +283,13 @@ export function generateExamSpec(opts: GenerateOptions): ExamSpec {
   return {
     id: `custom-${seed}`,
     title: `${opts.proctored ? 'Đề thi' : 'Luyện tập'} — ${scope}${level}`,
-    description: `${problems.length} bài lập trình · ${chapters.map(chapterTitle).join(', ')}`,
-    durationMinutes: Math.max(1, Math.round(opts.durationMinutes ?? suggestDuration(problems.length))),
+    description: `${parts.join(' + ') || '0 bài'} · ${chapters.map(chapterTitle).join(', ')}`,
+    durationMinutes: Math.max(1, Math.round(opts.durationMinutes ?? suggestDuration(problems.length, questions.length))),
     maxViolations: opts.maxViolations ?? 3,
     proctored: opts.proctored,
     problemIds: problems.map(p => p.id),
-    problemPoints: problems.length > 0 ? 10 / problems.length : 0,
+    problemPoints,
+    ...(questions.length ? { theoryIds: questions.map(q => q.id), theoryPoints } : {}),
   };
 }
 
