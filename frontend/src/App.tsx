@@ -21,6 +21,7 @@ import { SamplePreview, PreviewSample } from './components/SamplePreview';
 import { getFallbackDemoTrace } from './data/demoTraces';
 import { compactTrace, dropDeletedNodes, hideUninitialized } from './engine/compact';
 import { readSavedRun, saveRun } from './utils/savedRun';
+import { isSafeExamBrowser } from './engine/seb';
 import { ExamMode } from './components/ExamMode';
 import { loadSession } from './engine/examGrading';
 import { practiceSpec, ExamSpec } from './data/exams';
@@ -58,7 +59,8 @@ function App() {
 
   const [isExerciseBankOpen, setIsExerciseBankOpen] = useState(false);
   // Mở lại phòng thi nếu còn phiên thi chưa nộp (ví dụ sau khi tải lại trang).
-  const [isExamOpen, setIsExamOpen] = useState(() => { const s = loadSession(); return !!s && !s.submittedAt; });
+  // Safe Exam Browser chỉ dùng để thi nên mở thẳng phòng thi.
+  const [isExamOpen, setIsExamOpen] = useState(() => { const s = loadSession(); return (!!s && !s.submittedAt) || isSafeExamBrowser(); });
   const [examDraft, setExamDraft] = useState<ExamSpec | null>(null);
   const [theme, setTheme] = useState<ThemeMode>(() => {
     try {
@@ -137,9 +139,15 @@ function App() {
   }, [currentStep, trace]);
 
   // Link sâu từ Lộ trình học: #bai=L7-02 (bài trong ngân hàng bài tập), #bai=P-L7-01[,P-L7-02] (đề luyện tập), #mau=binary-search (bài mẫu).
+  // #thi mở phòng thi (trang bắt đầu trong tệp cấu hình Safe Exam Browser).
   useEffect(() => {
     const openFromHash = () => {
       const params = new URLSearchParams(window.location.hash.slice(1));
+      if (params.has('thi')) {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        setIsExamOpen(true);
+        return;
+      }
       const bai = params.get('bai'), mau = params.get('mau');
       if (!bai && !mau) return;
       window.history.replaceState(null, '', window.location.pathname + window.location.search);

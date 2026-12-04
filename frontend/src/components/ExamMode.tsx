@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft, BookOpen, ClipboardList, Clock, Dices, Eye, Flag, History, LoaderCircle, Maximize, Play, RotateCcw, Send, ShieldAlert,
-  Sparkles, Trash2, TriangleAlert,
+  ArrowLeft, BookOpen, ClipboardList, Clock, Dices, Eye, Flag, History, LoaderCircle, LogOut, Maximize, Play, RotateCcw, Send, ShieldAlert,
+  ShieldCheck, Sparkles, Trash2, TriangleAlert,
 } from 'lucide-react';
 import { CodeEditor } from './CodeEditor';
 import { DifficultyBadge } from './DifficultyBadge';
@@ -22,6 +22,7 @@ import {
 import type { ChapterScore, ExamHistoryEntry, ExamSession, ProblemResult, TestVerdict } from '../engine/examGrading';
 import type { ThemeMode } from '../engine/types';
 import { ExamClock, InsertGuard, TabLock, devtoolsLikelyOpen, hasExtendedScreen, sessionCode } from '../engine/proctoring';
+import { SEB_QUIT_URL, isSafeExamBrowser } from '../engine/seb';
 
 interface ExamModeProps {
   theme: ThemeMode;
@@ -34,6 +35,11 @@ type FsDoc = Document & { webkitFullscreenElement?: Element | null; webkitExitFu
 type FsEl = HTMLElement & { webkitRequestFullscreen?: () => Promise<void> };
 
 const fullscreenElement = () => document.fullscreenElement ?? (document as FsDoc).webkitFullscreenElement ?? null;
+
+// Trong Safe Exam Browser cửa sổ đã bị khóa toàn màn hình (kiosk) và Fullscreen API thường không có,
+// nên coi như luôn đang toàn màn hình và không theo dõi việc thoát toàn màn hình.
+const IN_SEB = isSafeExamBrowser();
+const inFullscreen = () => IN_SEB || !!fullscreenElement();
 
 async function enterFullscreen(): Promise<boolean> {
   const el = document.documentElement as FsEl;
@@ -123,7 +129,7 @@ export function ExamMode({ theme, onExit, initialDraft = null }: ExamModeProps) 
   const [startError, setStartError] = useState<string | null>(null);
   const [needFullscreen, setNeedFullscreen] = useState(() => {
     const s = loadSession();
-    return !!s && !s.submittedAt && s.spec.proctored;
+    return !IN_SEB && !!s && !s.submittedAt && s.spec.proctored;
   });
   // Chỉ số bài lập trình đang mở; -1: trang lý thuyết (đề không có lý thuyết thì về bài 1).
   const [current, setCurrent] = useState(-1);
@@ -223,7 +229,7 @@ export function ExamMode({ theme, onExit, initialDraft = null }: ExamModeProps) 
       }
       return;
     }
-    if (session.spec.proctored && !fullscreenElement()) addViolation('Tải lại hoặc rời trang thi');
+    if (session.spec.proctored && !inFullscreen()) addViolation('Tải lại hoặc rời trang thi');
   }, [owner]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const addViolationRef = useRef(addViolation);
@@ -271,7 +277,7 @@ export function ExamMode({ theme, onExit, initialDraft = null }: ExamModeProps) 
   useEffect(() => {
     if (!watching) return;
     const onFs = () => {
-      if (!fullscreenElement() && !submittingRef.current) {
+      if (!inFullscreen() && !submittingRef.current) {
         setNeedFullscreen(true);
         addViolation('Thoát chế độ toàn màn hình');
       }
@@ -298,7 +304,7 @@ export function ExamMode({ theme, onExit, initialDraft = null }: ExamModeProps) 
     const baseRatio = window.devicePixelRatio || 1;
     let devtoolsHits = 0, devtoolsFlagged = false, screenFlagged = hasExtendedScreen(window.screen);
     const probe = window.setInterval(() => {
-      const open = !!fullscreenElement() && devtoolsLikelyOpen(window, baseRatio);
+      const open = !IN_SEB && !!fullscreenElement() && devtoolsLikelyOpen(window, baseRatio);   // SEB không có DevTools
       devtoolsHits = open ? devtoolsHits + 1 : 0;
       if (!open) devtoolsFlagged = false;
       if (devtoolsHits >= 2 && !devtoolsFlagged) { devtoolsFlagged = true; addViolation('Mở công cụ nhà phát triển (DevTools)'); }
@@ -377,7 +383,7 @@ export function ExamMode({ theme, onExit, initialDraft = null }: ExamModeProps) 
       setStartError('Máy đang dùng nhiều màn hình. Hãy ngắt màn hình phụ (hoặc chuyển sang chế độ chỉ một màn hình) rồi bắt đầu lại.');
       return;
     }
-    if (nextSpec.proctored) {
+    if (nextSpec.proctored && !IN_SEB) {
       const ok = await enterFullscreen();
       if (!ok) {
         setStartError('Trình duyệt không cho phép bật toàn màn hình nên chưa thể bắt đầu bài thi có giám sát. Hãy dùng Chrome/Edge/Firefox trên máy tính và cho phép toàn màn hình, hoặc chọn chế độ Luyện tập.');
@@ -410,6 +416,7 @@ export function ExamMode({ theme, onExit, initialDraft = null }: ExamModeProps) 
 
   const backToFullscreen = async () => {
     lastViolationRef.current = Date.now();
+    if (IN_SEB) { setNeedFullscreen(false); return; }
     if (await enterFullscreen()) setNeedFullscreen(false);
   };
 
@@ -748,6 +755,8 @@ function ExamLobby({ initialDraft, onStart, onExit, startError, history, onClear
         </button>
       </div>
 
+      {IN_SEB && <SebNotice />}
+
       {startError && <p role="alert" className="p-3 rounded bg-red-500/15 text-red-500 text-sm">{startError}</p>}
 
       {/* ---- Tạo đề theo chương ---- */}
@@ -890,7 +899,7 @@ function ExamLobby({ initialDraft, onStart, onExit, startError, history, onClear
             )}
             {draftExam.proctored && <ProctorRules maxViolations={draftExam.maxViolations} />}
             <button onClick={() => onStart(draft)} className="self-start flex items-center gap-2 px-4 py-2 rounded bg-green-600 text-white font-medium hover:bg-green-700">
-              {draftExam.proctored ? <><Maximize size={16} /> Bắt đầu (toàn màn hình)</> : <><Play size={16} /> Bắt đầu luyện tập</>}
+              {draftExam.proctored ? <><Maximize size={16} /> Bắt đầu{IN_SEB ? '' : ' (toàn màn hình)'}</> : <><Play size={16} /> Bắt đầu luyện tập</>}
             </button>
           </div>
         )}
@@ -911,7 +920,7 @@ function ExamLobby({ initialDraft, onStart, onExit, startError, history, onClear
               </div>
               <button onClick={() => { const preset = PRESET_SPECS.find(s => s.id === ex.id); if (preset) onStart(preset); }}
                 className="mt-1 flex items-center justify-center gap-2 px-4 py-2 rounded bg-[var(--accent)] text-white font-medium hover:opacity-90">
-                <Maximize size={16} /> Bắt đầu (toàn màn hình)
+                <Maximize size={16} /> Bắt đầu{IN_SEB ? '' : ' (toàn màn hình)'}
               </button>
             </article>
           ))}
@@ -1157,7 +1166,30 @@ function ResultsView({ exam, session, grading, onRegrade, onRetake, onNew, onExi
           <Dices size={16} /> Tạo đề mới / chọn đề khác
         </button>
         <button onClick={onExit} disabled={!!grading} className="px-4 py-2 rounded border border-[var(--border)] disabled:opacity-50">Quay về CodeLens</button>
+        {IN_SEB && !grading && <SebQuitLink />}
       </div>
+    </div>
+  );
+}
+
+// ======================= Safe Exam Browser =======================
+
+function SebQuitLink() {
+  return (
+    <a href={SEB_QUIT_URL} className="flex items-center gap-2 px-4 py-2 rounded border border-red-500/50 text-red-500 hover:bg-red-500/10">
+      <LogOut size={16} /> Thoát Safe Exam Browser
+    </a>
+  );
+}
+
+function SebNotice() {
+  return (
+    <div role="status" className="rounded-lg border border-green-500/40 bg-green-500/10 p-3 text-sm flex flex-wrap items-center justify-between gap-3">
+      <p className="flex items-center gap-2">
+        <ShieldCheck size={18} className="text-green-500 shrink-0" />
+        Đang chạy trong Safe Exam Browser: máy đã được khóa ở chế độ thi nên không cần bật toàn màn hình. Các quy tắc giám sát khác vẫn áp dụng.
+      </p>
+      <SebQuitLink />
     </div>
   );
 }
