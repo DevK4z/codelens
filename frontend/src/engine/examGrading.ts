@@ -1,6 +1,7 @@
 import { PRESET_SPECS, chapterRank, resolveExam, roundPoints } from '../data/exams.ts';
 import type { CodeProblem, Exam, ExamSpec, TheoryItem } from '../data/exams.ts';
 import { DEFAULT_LANGUAGE, isExamLanguage } from '../data/languages.ts';
+import { LEGACY_OPTION_ORDER, THEORY_VERSION } from '../data/theoryBank.ts';
 import type { ExamLanguage } from '../data/languages.ts';
 import { hasValidSeal, withSeal } from './proctoring.ts';
 
@@ -113,7 +114,8 @@ export function chapterBreakdown(exam: Exam, session: Graded): ChapterScore[] {
 export function createSession(spec: ExamSpec, now = Date.now()): ExamSession {
   const exam = resolveExam(spec);
   return {
-    version: 3, spec, startedAt: now, endsAt: now + spec.durationMinutes * 60_000,
+    version: 3, spec: spec.theoryIds?.length ? { ...spec, theoryVersion: THEORY_VERSION } : spec,
+    startedAt: now, endsAt: now + spec.durationMinutes * 60_000,
     codes: Object.fromEntries((exam?.problems ?? []).map(p => [p.id, p.starterCode])),
     results: {}, violations: [], flags: [],
   };
@@ -139,7 +141,9 @@ export function normalizeSpec(raw: unknown): ExamSpec | null {
   const legacy = 'questionIds' in s;
   const theoryIds = !legacy && Array.isArray(s.theoryIds) ? s.theoryIds.filter((x): x is string => typeof x === 'string') : [];
   if (!problemIds.length && !theoryIds.length) return null;
-  const theory = theoryIds.length && typeof s.theoryPoints === 'number' ? { theoryIds, theoryPoints: s.theoryPoints } : {};
+  const theory = theoryIds.length && typeof s.theoryPoints === 'number'
+    ? { theoryIds, theoryPoints: s.theoryPoints, ...(typeof s.theoryVersion === 'number' ? { theoryVersion: s.theoryVersion } : {}) }
+    : {};
   return {
     id: s.id,
     title: s.title,
@@ -151,6 +155,16 @@ export function normalizeSpec(raw: unknown): ExamSpec | null {
     problemPoints: !legacy && typeof s.problemPoints === 'number' ? s.problemPoints : problemIds.length ? 10 / problemIds.length : 0,
     ...theory,
   };
+}
+
+/**
+ * Đề lưu từ bản 1 của ngân hàng lý thuyết (đáp án đúng luôn ở chỉ số 0): đổi các lựa chọn đã lưu sang thứ tự hiện tại.
+ * Gọi sau khi đã kiểm tra chữ ký trên dữ liệu gốc; lần lưu sau sẽ ký lại.
+ */
+export function upgradeTheory<T extends { spec: ExamSpec; answers?: Record<string, number> }>(value: T): T {
+  if (!value.spec.theoryIds?.length || (value.spec.theoryVersion ?? 1) >= THEORY_VERSION) return value;
+  const answers = value.answers && Object.fromEntries(Object.entries(value.answers).map(([id, k]) => [id, LEGACY_OPTION_ORDER[id]?.[k] ?? k]));
+  return { ...value, spec: { ...value.spec, theoryVersion: THEORY_VERSION }, ...(answers ? { answers } : {}) };
 }
 
 export function loadSession(store = storage()): ExamSession | null {
@@ -185,7 +199,7 @@ export function loadSession(store = storage()): ExamSession | null {
     const maxEnd = session.startedAt + spec.durationMinutes * 60_000;
     if (s.tampered === true || !hasValidSeal(s) || session.endsAt > maxEnd + 1000) session.tampered = true;
     if (session.endsAt > maxEnd) session.endsAt = maxEnd;
-    return session;
+    return upgradeTheory(session);
   } catch { return null; }
 }
 
@@ -265,7 +279,7 @@ export function loadHistory(store = storage()): ExamHistoryEntry[] {
       if (langs) entry.langs = langs; else delete entry.langs;
       const answers = answerRecord(e.answers);
       if (answers) entry.answers = answers; else delete entry.answers;
-      return [entry];
+      return [upgradeTheory(entry)];
     });
   } catch { return []; }
 }

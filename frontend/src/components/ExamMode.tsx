@@ -991,7 +991,7 @@ function HistoryReview({ entry }: { entry: ExamHistoryEntry }) {
   if (!exam) return <p className="text-sm text-[var(--text-secondary)]">Đề của lần làm này không còn trong ngân hàng.</p>;
   return (
     <div className="flex flex-col gap-3">
-      {exam.questions.length > 0 && <TheoryReview questions={exam.questions} answers={entry.answers ?? {}} />}
+      {exam.questions.length > 0 && <TheoryReview questions={exam.questions} answers={entry.answers ?? {}} seed={historySeed(entry)} />}
       {exam.problems.length > 0 && (
         <ExamReview items={exam.problems.map(p => {
           const code = entry.codes?.[p.id];
@@ -1003,8 +1003,17 @@ function HistoryReview({ entry }: { entry: ExamHistoryEntry }) {
   );
 }
 
-/** Xem lại phần lý thuyết: lựa chọn của thí sinh, đáp án đúng và giải thích (hiện theo thứ tự lựa chọn gốc). */
-function TheoryReview({ questions, answers }: { questions: TheoryItem[]; answers: Record<string, number> }) {
+/** Thời điểm bắt đầu của một lần làm trong lịch sử (id = `${spec.id}@${startedAt}`): seed xáo lựa chọn của lần làm đó. */
+function historySeed(entry: ExamHistoryEntry): number | undefined {
+  const seed = Number(entry.id.slice(entry.id.lastIndexOf('@') + 1));
+  return Number.isFinite(seed) && seed > 0 ? seed : undefined;
+}
+
+/**
+ * Xem lại phần lý thuyết: lựa chọn của thí sinh, đáp án đúng và giải thích. Có seed thì hiện lựa chọn đúng thứ tự
+ * và chữ cái A–D như lúc làm bài.
+ */
+function TheoryReview({ questions, answers, seed }: { questions: TheoryItem[]; answers: Record<string, number>; seed?: number }) {
   const got = questions.reduce((sum, q) => sum + questionScore(q, { answers }), 0);
   const correct = questions.filter(q => answers[q.id] === q.answer).length;
   return (
@@ -1019,9 +1028,11 @@ function TheoryReview({ questions, answers }: { questions: TheoryItem[]; answers
               <p><strong>Câu {i + 1}.</strong> <span className={ok ? 'text-green-600' : 'text-red-500'}>{ok ? 'Đúng' : chosen === undefined ? 'Chưa trả lời' : 'Sai'}</span> — {q.prompt}</p>
               {q.code && <pre className="rounded bg-[var(--bg-secondary)] border border-[var(--border)] p-2 font-mono text-xs whitespace-pre overflow-x-auto">{q.code}</pre>}
               <ul className="flex flex-col gap-1">
-                {q.options.map((opt, k) => (
+                {(seed === undefined ? q.options.map((_, k) => k) : optionOrder(seed, q.id, q.options.length)).map((k, pos) => (
                   <li key={k} className={`px-2 py-1 rounded ${k === q.answer ? 'bg-green-500/15' : k === chosen ? 'bg-red-500/15' : ''}`}>
-                    {k === q.answer ? '✓ ' : k === chosen ? '✗ ' : '\u2003'}{opt}
+                    <span aria-hidden="true">{k === q.answer ? '✓ ' : k === chosen ? '✗ ' : '\u2003'}</span>
+                    <strong className="mr-1">{String.fromCharCode(65 + pos)}.</strong>{q.options[k]}
+                    {k === q.answer && <span className="text-xs text-green-600"> (đáp án đúng)</span>}
                     {k === chosen && <span className="text-xs text-[var(--text-secondary)]"> (bạn chọn)</span>}
                   </li>
                 ))}
@@ -1139,7 +1150,7 @@ function ResultsView({ exam, session, grading, onRegrade, onRetake, onNew, onExi
 
       <section className="flex flex-col gap-3" aria-label="Xem lại bài làm">
         <h3 className="font-semibold">Xem lại bài làm</h3>
-        {exam.questions.length > 0 && <TheoryReview questions={exam.questions} answers={session.answers ?? {}} />}
+        {exam.questions.length > 0 && <TheoryReview questions={exam.questions} answers={session.answers ?? {}} seed={session.startedAt} />}
         {exam.problems.length > 0 && <ExamReview items={exam.problems.map(p => {
           const code = session.codes[p.id] ?? p.starterCode;
           const language = problemLanguage(session, p.id);
@@ -1206,17 +1217,16 @@ function TheoryView({ questions, seed, answers, onAnswer, flags, onToggleFlag }:
       <p className="text-[var(--text-secondary)]">Phần lý thuyết: {questions.length} câu trắc nghiệm, mỗi câu chọn 1 đáp án đúng, {formatPoints(questions[0]?.points ?? 0)} điểm/câu. Không trừ điểm câu sai.</p>
       {questions.map((q, i) => (
         <fieldset key={q.id} id={`theory-${q.id}`} className="rounded-lg border border-[var(--border)] bg-[var(--bg-panel)] p-4 flex flex-col gap-3 scroll-mt-4">
+          <legend className="sr-only">Câu {i + 1} · {q.chapter} {chapterTitle(q.chapter)} · {difficultyLabel(q.difficulty)}</legend>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <legend className="contents">
-              <span className="flex flex-wrap items-center gap-1.5 text-[var(--text-secondary)]">
-                <DifficultyBadge level={q.difficulty} /> Câu {i + 1} · {q.chapter} {chapterTitle(q.chapter)}
-              </span>
-            </legend>
+            <span className="flex flex-wrap items-center gap-1.5 text-[var(--text-secondary)]" aria-hidden="true">
+              <DifficultyBadge level={q.difficulty} /> Câu {i + 1} · {q.chapter} {chapterTitle(q.chapter)}
+            </span>
             <FlagButton flagged={flags.has(q.id)} onToggle={() => onToggleFlag(q.id)} />
           </div>
-          <p className="font-medium whitespace-pre-wrap">{q.prompt}</p>
+          <p id={`theory-prompt-${q.id}`} className="font-medium whitespace-pre-wrap">{q.prompt}</p>
           {q.code && <pre className="rounded bg-[var(--bg-secondary)] border border-[var(--border)] p-3 font-mono text-xs whitespace-pre overflow-x-auto">{q.code}</pre>}
-          <div className="flex flex-col gap-1.5" role="radiogroup" aria-label={`Câu ${i + 1}`}>
+          <div className="flex flex-col gap-1.5" role="radiogroup" aria-label={`Câu ${i + 1}`} aria-describedby={`theory-prompt-${q.id}`}>
             {optionOrder(seed, q.id, q.options.length).map((k, pos) => {
               const on = answers[q.id] === k;
               return (
