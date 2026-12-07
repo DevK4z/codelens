@@ -2,7 +2,7 @@
 // đề có sẵn và trình tạo đề theo chương và độ khó. Nội dung bài nằm trong examBank.ts, câu lý thuyết trong theoryBank.ts.
 import { PROBLEM_BANK } from './examBank.ts';
 import { starterFor } from './languages.ts';
-import { THEORY_BANK, THEORY_MAP } from './theoryBank.ts';
+import { THEORY_BANK, THEORY_MAP, THEORY_VERSION } from './theoryBank.ts';
 import type { TheoryQuestion } from './theoryBank.ts';
 
 export interface ExamChapter {
@@ -94,6 +94,8 @@ export interface ExamSpec {
   /** Câu lý thuyết (trắc nghiệm). Không đặt tên questionIds: tên đó dành cho đề của bản rất cũ. */
   theoryIds?: string[];
   theoryPoints?: number; // điểm mỗi câu lý thuyết
+  /** Phiên bản thứ tự lựa chọn của ngân hàng lý thuyết lúc tạo đề (không có: bản 1). Xem THEORY_VERSION. */
+  theoryVersion?: number;
 }
 
 export interface TheoryItem extends TheoryQuestion {
@@ -289,7 +291,7 @@ export function generateExamSpec(opts: GenerateOptions): ExamSpec {
     proctored: opts.proctored,
     problemIds: problems.map(p => p.id),
     problemPoints,
-    ...(questions.length ? { theoryIds: questions.map(q => q.id), theoryPoints } : {}),
+    ...(questions.length ? { theoryIds: questions.map(q => q.id), theoryPoints, theoryVersion: THEORY_VERSION } : {}),
   };
 }
 

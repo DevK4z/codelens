@@ -48,6 +48,10 @@ test('a theory-only exam: answer on the theory page, submit, review answers with
   assert.match(review.textContent ?? '', /đúng 1\/2 câu · 5\/10 điểm/);
   assert.match(within(screen.getByTestId(`theory-review-${q2.id}`)).getByText(/Giải thích/).parentElement?.textContent ?? '', new RegExp(q2.explanation.slice(0, 20).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   assert.ok(screen.getByText('5'), 'total score shown');
+  // The review lists the options in the order and with the letters shown during the exam.
+  const items = within(screen.getByTestId(`theory-review-${q1.id}`)).getAllByRole('listitem');
+  order.forEach((k, pos) => assert.ok(items[pos].textContent?.includes(`${'ABCD'[pos]}.${q1.options[k]}`), `review option ${'ABCD'[pos]}`));
+  assert.match(items[order.indexOf(q1.answer)].textContent ?? '', /đáp án đúng/);
 });
 
 test('a mixed exam starts on the theory page and switches to code problems from the sidebar', async () => {
