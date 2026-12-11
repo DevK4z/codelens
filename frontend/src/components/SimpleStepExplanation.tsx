@@ -17,7 +17,7 @@ export function SimpleStepExplanation({event, previous, nextEvent, code, trace, 
   const loops = loopContext(event, code);
   const context = JSON.stringify({ source: code.split(/\r?\n/).slice(Math.max(0,event.line-4),event.line+3).join('\n').slice(0,4000), line: event.line, beforeLine: event.detail?.startsWith('GCC/GDB:') || false, observed: brief, algorithm: algorithm?.name, insight: insights });
   const [key, setKey] = useState('');
-  const [model, setModel] = useState('gemini-3.8-flash');
+  const [model, setModel] = useState('gemini-3.6-flash');
   const [result, setResult] = useState<{context: string; text: AIExplanationResult} | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');

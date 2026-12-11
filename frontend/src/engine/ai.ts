@@ -1,6 +1,6 @@
 import type { SimpleExplanation } from './simpleExplanation.ts';
 export type AIExplanationResult = SimpleExplanation;
-export async function explainStepWithAI(context: string, apiKey: string, signal: AbortSignal, model = 'gemini-3.8-flash'): Promise<AIExplanationResult> {
+export async function explainStepWithAI(context: string, apiKey: string, signal: AbortSignal, model = 'gemini-3.6-flash'): Promise<AIExplanationResult> {
   if (!apiKey.trim()) throw new Error('Nhập Gemini API key để dùng AI.');
   if (!/^[a-zA-Z0-9.-]+$/.test(model)) throw new Error('Tên model không hợp lệ.');
   const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
