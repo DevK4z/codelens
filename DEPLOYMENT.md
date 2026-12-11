@@ -12,7 +12,7 @@ Render không cho chạy Docker bên trong service, nên không dùng được `
 | seccomp | Chặn mọi socket mạng (IPv4/IPv6...) và `io_uring`; Unix socket vẫn dùng được |
 | rlimit | Bộ nhớ 512 MB/tiến trình (`SANDBOX_MEMORY_MB`), 64 tiến trình, file 64 MB, 60s CPU |
 | Môi trường sạch | Không thừa hưởng biến môi trường hay file descriptor của service, nên không lộ secret |
-| Thư mục riêng 0700 | Trong `/tmp/codelens-runs` (0711), không liệt kê được run khác; xoá sau mỗi lần chạy |
+| Thư mục riêng 0700 | Trong `/var/codelens-runs` (0711); `/tmp` không ghi được, không liệt kê được run khác; xoá sau mỗi lần chạy |
 | Dọn tiến trình | Khi run kết thúc, mọi tiến trình của uid đó bị kill, kể cả daemon đã `setsid`; `tini` dọn zombie |
 
 Mọi bước đều fail-closed. `GET /api/v1/health` còn chạy thử một tiến trình trong jail, xác nhận uid đã đổi và socket mạng bị chặn **trên chính host đó**; nếu nền tảng không thực thi được seccomp hay setuid, health trả `503` và không nhận code. CI build image này và chạy [`render-sandbox.test.ts`](backend/render-sandbox.test.ts) trong container không privileged để kiểm tra lại từng lớp.
@@ -83,6 +83,8 @@ RUNNER=docker
 CORS_ORIGINS=https://devk4z.github.io
 # Giới hạn chống lạm dụng cho POST /api/v1/runs và /api/v1/judge (một lần chấm cả bài = một lượt)
 RATE_LIMIT_PER_MIN=20
+# Số reverse proxy đứng trước backend (0 nếu mở cổng trực tiếp ra internet).
+TRUST_PROXY=1
 MAX_CONCURRENT_RUNS=2
 MAX_QUEUED_RUNS=8
 # Giới hạn thời gian mỗi test khi chấm bài thi (ms)

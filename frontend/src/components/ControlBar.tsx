@@ -28,7 +28,7 @@ export function ControlBar({
       {!hideRun && <button
         onClick={onRun}
         disabled={isLoading}
-        className="flex items-center gap-2 px-4 py-2 bg-[var(--accent)] text-white rounded-md font-medium hover:bg-opacity-90 disabled:opacity-50"
+        className="flex items-center gap-2 px-4 py-2 bg-[var(--accent)] text-white rounded-md font-medium hover:opacity-90 disabled:opacity-50"
       >
         {isLoading ? <Loader2 size={18} className="animate-spin" /> : <Play size={18} />}
         Chạy

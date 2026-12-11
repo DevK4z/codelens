@@ -112,7 +112,10 @@ int main(int argc, char **argv) {
 
   char home[4096];
   snprintf(home, sizeof home, "HOME=%s", argv[3]);
-  char *env[] = { "PATH=/usr/local/bin:/usr/bin:/bin", "LANG=C.UTF-8", home, NULL };
+  // Compilers put their temporary files here too: /tmp is not writable for a run.
+  char tmp[4096];
+  snprintf(tmp, sizeof tmp, "TMPDIR=%s", argv[3]);
+  char *env[] = { "PATH=/usr/local/bin:/usr/bin:/bin", "LANG=C.UTF-8", home, tmp, NULL };
   execve(argv[4], &argv[4], env);
   die("execve");
 }

@@ -32,6 +32,11 @@ const PREVIEW_CHARS = 2_000;
 // Exam programs are plain native runs; a short per-test limit keeps a looping submission from
 // holding the only queue slot for minutes (RUN_TIMEOUT_MS is sized for GDB stepping).
 const JUDGE_TIMEOUT_MS = Number(process.env.JUDGE_TIMEOUT_MS || 5000);
+// The same for the submission as a whole, counted from the end of the first test so that compiling
+// on a small CPU share is not charged to the learner.
+const JUDGE_TOTAL_TIMEOUT_MS = Number(process.env.JUDGE_TOTAL_TIMEOUT_MS || 25000);
+// A program that times out this many times in a row is looping; the rest would time out too.
+const MAX_TIMEOUTS_IN_A_ROW = 3;
 
 const invalid = (detail: string) => new ApiError(422, 'invalid_judge', detail);
 
@@ -70,7 +75,16 @@ export async function judge(req: Request): Promise<JudgeResponse> {
   try {
     return await gate(async () => {
       const tests: JudgeTestResult[] = [];
-      for (const { stdin, expected } of cases) {
+      let deadline = Infinity, timeouts = 0;
+      for (const [i, { stdin, expected }] of cases.entries()) {
+        if (i === 1) deadline = Date.now() + JUDGE_TOTAL_TIMEOUT_MS;
+        const stopped = timeouts >= MAX_TIMEOUTS_IN_A_ROW ? `${timeouts} test liên tiếp đã quá thời gian.`
+          : Date.now() >= deadline ? `bài nộp đã dùng hết ${JUDGE_TOTAL_TIMEOUT_MS / 1000} giây chấm.` : '';
+        // The client expects one result per test, so the ones not run are still listed.
+        if (stopped) {
+          tests.push({ verdict: 'time_limit_exceeded', durationMs: 0, stdout: '', stderr: `Không chạy test này: ${stopped}` });
+          continue;
+        }
         let result;
         try {
           result = await runner.run(code, stdin, {
@@ -80,6 +94,7 @@ export async function judge(req: Request): Promise<JudgeResponse> {
           if (error?.name === 'CompilationError' || error?.name === 'ParseError')
             return { status: 'compile_error' as const, error: error.message, durationMs: Date.now() - started, tests: [] };
           if (error?.name !== 'RunError') throw error;
+          timeouts = 0;
           tests.push({ verdict: 'runtime_error', durationMs: 0, stdout: '', stderr: preview(String(error.message)) });
           continue;
         }
@@ -87,6 +102,7 @@ export async function judge(req: Request): Promise<JudgeResponse> {
           : result.exitCode !== 0 ? 'runtime_error'
           : expected === undefined ? 'finished'
           : normalizeOutput(result.stdout) === normalizeOutput(expected) ? 'accepted' : 'wrong_answer';
+        timeouts = verdict === 'time_limit_exceeded' ? timeouts + 1 : 0;
         tests.push({ verdict, durationMs: result.executionTimeMs, stdout: preview(result.stdout), stderr: preview(result.stderr) });
       }
       return { status: 'completed' as const, error: null, durationMs: Date.now() - started, tests };

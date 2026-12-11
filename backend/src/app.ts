@@ -6,7 +6,7 @@ import { createRunsRouter } from './routes/runs.js';
 import { createJudgeRouter } from './routes/judge.js';
 import { legacyExecute } from './routes/execute.js';
 import { ApiError, methodNotAllowed, notFound, problemHandler } from './problem.js';
-import { isDirectLocal, LOCAL_RUNNER_PUBLIC_ERROR, rateLimit } from './guard.js';
+import { isDirectLocal, LOCAL_RUNNER_PUBLIC_ERROR, rateLimit, trustProxy } from './guard.js';
 import { runnerKind } from './runner/select.js';
 import { verifySandbox } from './runner/sandboxRunner.js';
 
@@ -34,6 +34,7 @@ async function checkHealth(req: Request) {
 
 export function createApp() {
   const app = express();
+  app.set('trust proxy', trustProxy());
 
   // Origins contain scheme and host, but no path such as /codelens/.
   const origins = (process.env.CORS_ORIGINS || 'http://localhost:5173,https://devk4z.github.io')
