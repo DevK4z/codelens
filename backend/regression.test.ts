@@ -4,6 +4,7 @@ import { parse } from './src/engine/parser';
 import { instrument } from './src/engine/instrumenter';
 import { runCode } from './src/runner/local';
 import { SAMPLES } from '../frontend/src/data/samples';
+import { GDB_SAMPLES } from '../frontend/src/data/samplesGdb';
 import { getFallbackDemoTrace } from '../frontend/src/data/demoTraces';
 import { generateExplanation } from '../frontend/src/engine/explanations';
 
@@ -30,7 +31,8 @@ assert.deepEqual(returns.map(e => e.callStack.length), [5, 4, 3, 2]);
 assert.equal(factorial.trace.find(e => e.event === 'stdout')!.callStack.length, 1);
 assert.equal(getFallbackDemoTrace(fact.code, '4'), null);
 assert.equal(getFallbackDemoTrace(fact.code + '\n', fact.stdin), null);
-for (const s of SAMPLES.filter(s => s.id !== 'blank')) {
+// Pointer and STL samples are recorded by GDB, which this parser does not stand in for.
+for (const s of SAMPLES.filter(s => s.id !== 'blank' && !GDB_SAMPLES.includes(s))) {
   const fresh = await run(s.code, s.stdin);
   assert.deepEqual(getFallbackDemoTrace(s.code, s.stdin)?.trace, fresh.trace, `Stale demo: ${s.id}`);
 }
