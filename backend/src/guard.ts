@@ -11,10 +11,30 @@ export function isDirectLocal(req: Request): boolean {
   return LOOPBACK.has(req.socket.remoteAddress || '') && !FORWARD_HEADERS.some(h => req.headers[h]);
 }
 
-// Behind a tunnel every request comes from 127.0.0.1, so key on the visitor address Cloudflare reports.
+/**
+ * Express "trust proxy" setting: how many reverse proxies in front of this server append to
+ * X-Forwarded-For. Production runs behind one; local development has none. TRUST_PROXY overrides it
+ * with a hop count or a list of proxy addresses ("0" when the server is exposed directly).
+ * "true" would trust addresses the visitor wrote themselves, so it means one hop.
+ */
+export function trustProxy(env: NodeJS.ProcessEnv = process.env): number | string {
+  const value = env.TRUST_PROXY?.trim();
+  if (!value) return env.NODE_ENV === 'production' ? 1 : 0;
+  if (value === 'true') return 1;
+  if (value === 'false') return 0;
+  return /^\d+$/.test(value) ? Number(value) : value;
+}
+
+// Only Cloudflare may set CF-Connecting-IP, so it counts only where every request is known to pass
+// through it: TRUST_CLOUDFLARE=true, or on Render, whose edge is Cloudflare (it sits in front of
+// Render's own proxies, so counting hops there would put every visitor in one bucket).
+function behindCloudflare(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.TRUST_CLOUDFLARE ? env.TRUST_CLOUDFLARE === 'true' : env.RENDER === 'true';
+}
+
 function clientKey(req: Request): string {
   const cf = req.headers['cf-connecting-ip'];
-  return (typeof cf === 'string' && cf) || req.socket.remoteAddress || 'unknown';
+  return (behindCloudflare() && typeof cf === 'string' && cf) || req.ip || 'unknown';
 }
 
 export function rateLimit(limit: number, windowMs: number, now = Date.now): RequestHandler {

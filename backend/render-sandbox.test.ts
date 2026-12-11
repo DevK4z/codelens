@@ -45,10 +45,31 @@ int main(){
   printf("env=%d ", getenv("RUNNER") || getenv("NODE_ENV") || getenv("CORS_ORIGINS"));
   printf("service_env=%d ", open("/proc/1/environ", O_RDONLY) >= 0);
   printf("write_app=%d ", open("/app/pwned", O_CREAT | O_WRONLY, 0644) >= 0);
-  printf("list_runs=%d", open("/tmp/codelens-runs", O_RDONLY | O_DIRECTORY) >= 0);
+  printf("write_tmp=%d ", open("/tmp/pwned", O_CREAT | O_WRONLY, 0644) >= 0 || open("/var/tmp/pwned", O_CREAT | O_WRONLY, 0644) >= 0);
+  printf("write_shm=%d ", open("/dev/shm/pwned", O_CREAT | O_WRONLY, 0644) >= 0);
+  printf("write_own=%d ", open("mine.txt", O_CREAT | O_WRONLY, 0644) >= 0);
+  printf("list_runs=%d", open("/var/codelens-runs", O_RDONLY | O_DIRECTORY) >= 0);
 }`);
   assert.equal(probe.status, 'succeeded', probe.error ?? '');
-  assert.equal(probe.stdout, 'uid=1 inet=0 inet6=0 unix=1 env=0 service_env=0 write_app=0 list_runs=0');
+  assert.equal(probe.stdout, 'uid=1 inet=0 inet6=0 unix=1 env=0 service_env=0 write_app=0 write_tmp=0 write_shm=0 write_own=1 list_runs=0');
+});
+
+test('every judged language still compiles and runs without a writable /tmp', { skip }, async () => {
+  const programs: Record<string, string> = {
+    cpp: '#include <iostream>\nint main(){ int n; std::cin >> n; std::cout << n * 2; }',
+    c: '#include <stdio.h>\nint main(void){ int n; scanf("%d", &n); printf("%d", n * 2); }',
+    python: 'print(int(input()) * 2)',
+    javascript: 'console.log(Number(require("fs").readFileSync(0, "utf8")) * 2)',
+    java: 'import java.util.*; public class Main { public static void main(String[] a){ System.out.println(new Scanner(System.in).nextInt() * 2); } }',
+  };
+  for (const [language, code] of Object.entries(programs)) {
+    const res = await fetch(`${base}/api/v1/judge`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ language, code, tests: [{ stdin: '21', expected: '42' }, { stdin: '4', expected: '8' }] }),
+    });
+    const body = await res.json() as any;
+    assert.deepEqual(body.tests?.map((t: any) => t.verdict), ['accepted', 'accepted'], `${language}: ${JSON.stringify(body).slice(0, 600)}`);
+  }
 });
 
 test('fork bombs, memory hogs and endless loops are contained', { skip }, async () => {

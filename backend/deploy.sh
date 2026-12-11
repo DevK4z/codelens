@@ -38,9 +38,8 @@ fi
 
 # 5. Build Sandbox Docker Image
 echo "Đang build Docker Sandbox Image..."
-cd backend/sandbox
-docker build -t codelens-sandbox .
-cd ../
+docker build -t codelens-sandbox ./runner
+cd backend
 
 # 6. Cài đặt và build Backend Node.js
 echo "Đang cài đặt Node modules và build backend..."

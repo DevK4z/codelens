@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { TraceEvent, VariableRoleMap } from '../../engine/types';
 import { activeRange, indexable, indexVariables, type LineFocus } from '../../engine/lineFocus';
 import { changedArrayIndices } from '../../engine/arrayChanges';
@@ -48,6 +49,7 @@ function lineMarks(event: TraceEvent, name: string, focus?: LineFocus): { marks:
 }
 
 export function ArrayViz({ event, variableRoles, prevEvent, arrayName, code = '', focus }: ArrayVizProps) {
+  const roomRef = useRef({ name: '', room: 0 });
   if (!event) return null;
   const name = arrayName ?? Object.keys(variableRoles).find(k => variableRoles[k] === 'array');
   const raw = name ? indexable(event.variables[name]) : undefined;
@@ -82,8 +84,12 @@ export function ArrayViz({ event, variableRoles, prevEvent, arrayName, code = ''
   const changed = changedArrayIndices(event, prevEvent, name);
   const previous = indexable(prevEvent?.variables[name]);
   const width = slots * STEP;
-  // Room above the cells only for what this line draws there.
-  const ARC_TOP = arcs.length ? 70 : marks.length ? 30 : 4;
+  // Room above the cells for what this line draws there: an arc rises `lift` above its ends, and its
+  // label sits on top. The room only ever grows, so the cells do not jump up and down between steps.
+  const liftOf = (arc: Arc) => Math.min(40, 14 + Math.abs(x(arc.to) - x(arc.from)) / 5);
+  const needed = arcs.length ? Math.max(...arcs.map(liftOf)) + 46 : marks.length ? 30 : 4;
+  if (roomRef.current.name !== name) roomRef.current = { name, room: 0 };
+  const ARC_TOP = roomRef.current.room = Math.max(roomRef.current.room, needed);
 
   return (
     <div className="p-4 flex flex-col items-start w-full min-w-0">
@@ -99,7 +105,7 @@ export function ArrayViz({ event, variableRoles, prevEvent, arrayName, code = ''
         <h3 className="text-base font-semibold">Mảng <span className="font-mono text-[var(--accent)]">{name}</span></h3>
         <span className="text-xs text-[var(--text-secondary)] font-mono">{raw.length} phần tử{items.length < raw.length ? `, hiển thị ${items.length}` : ''}</span>
       </div>
-      {range && <p className="text-xs mb-1" style={{ color: 'var(--text-secondary)' }}>
+      {range && <p className="text-xs mb-2" style={{ color: 'var(--text-secondary)' }}>
         {from <= to
           ? <>Vùng đang xét: <b className="font-mono">{range.from}..{range.to} = [{from}..{to}]</b>, còn {to - from + 1} phần tử. Phần mờ đã bị loại.</>
           : <>Vùng đang xét rỗng (<span className="font-mono">{range.from} = {from} &gt; {range.to} = {to}</span>): không còn phần tử nào để xét.</>}
@@ -122,13 +128,13 @@ export function ArrayViz({ event, variableRoles, prevEvent, arrayName, code = ''
               ))}
             </defs>
             {arcs.map((arc, k) => {
-              const x1 = x(arc.from), x2 = x(arc.to), lift = Math.min(40, 14 + Math.abs(x2 - x1) / 5);
+              const x1 = x(arc.from), x2 = x(arc.to), lift = liftOf(arc);
               const color = arc.kind === 'swap' ? SWAP : arc.kind === 'compare' ? COMPARE : READ;
               return <g key={k}>
                 <path d={`M${x1},${ARC_TOP - 22} Q${(x1 + x2) / 2},${ARC_TOP - 22 - lift * 2} ${x2},${ARC_TOP - 22}`} fill="none" stroke={color} strokeWidth="2.5"
                   strokeDasharray={arc.kind === 'compare' ? '5 4' : undefined} markerEnd={arc.kind === 'compare' ? undefined : `url(#head-${arc.kind})`}
                   markerStart={arc.kind === 'swap' ? `url(#head-${arc.kind})` : undefined} />
-                <text x={(x1 + x2) / 2} y={ARC_TOP - 26 - lift} textAnchor="middle" fontSize="11" fontWeight="700" fill={color}>{arc.label}</text>
+                <text x={(x1 + x2) / 2} y={ARC_TOP - 28 - lift} textAnchor="middle" fontSize="11" fontWeight="700" fill={color}>{arc.label}</text>
               </g>;
             })}
             {marks.map((mark, k) => {

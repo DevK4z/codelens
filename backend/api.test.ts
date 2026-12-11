@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { createApp } from './src/app.js';
@@ -115,4 +116,26 @@ test('deprecated /api/execute and /api/health keep the old shapes and point to v
   assert.equal(health.headers.get('deprecation'), 'true');
   assert.match(health.headers.get('content-type') ?? '', /^application\/json/);
   assert.equal((await health.json()).status, 'ok');
+});
+
+test('every answer tells browsers not to guess the content type', async () => {
+  for (const path of ['/api/v1/health', '/api/nope']) assert.equal((await fetch(base + path)).headers.get('x-content-type-options'), 'nosniff');
+});
+
+test('SIGTERM lets the request in progress finish, refuses new ones, then exits cleanly', async () => {
+  const port = (server.address() as AddressInfo).port + 1;
+  const child = spawn(process.execPath, ['--import', 'tsx', 'src/server.ts'], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', RUNNER: 'local' } });
+  const exited = once(child, 'exit');
+  try {
+    await once(child.stdout, 'data'); // "running on"
+    const slow = { language: 'cpp', code: '#include <iostream>\n#include <unistd.h>\nint main(){ usleep(1000000); std::cout << "done"; }', tests: [{ stdin: '', expected: 'done' }] };
+    const running = fetch(`http://127.0.0.1:${port}/api/v1/judge`, { method: 'POST', headers: json, body: JSON.stringify(slow) });
+    await new Promise(resolve => setTimeout(resolve, 300));
+    child.kill('SIGTERM');
+    await once(child.stdout, 'data'); // "finishing the requests"
+    await assert.rejects(fetch(`http://127.0.0.1:${port}/api/v1/health`));
+    const run = await (await running).json();
+    assert.equal(run.tests?.[0]?.verdict, 'accepted', JSON.stringify(run));
+    assert.deepEqual(await exited, [0, null]);
+  } finally { child.kill('SIGKILL'); }
 });

@@ -38,6 +38,9 @@ WORKDIR /app
 COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
+# Submissions write only inside their own run directory, which is deleted afterwards. Files left in a
+# shared directory would outlive the run and fill the disk.
+RUN mkdir -p -m 0711 /var/codelens-runs && chmod 1755 /tmp /var/tmp
 # Runs as root on purpose: the jail needs it to switch each submission to its own uid.
 ENV NODE_ENV=production RUNNER=sandbox HOST=0.0.0.0 PORT=10000
 EXPOSE 10000

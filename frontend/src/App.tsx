@@ -1,14 +1,13 @@
-import { Play, Loader2, Terminal, Sparkles, Code2 } from 'lucide-react';
-import { TutorPanel } from './components/TutorPanel';
+import { Play, Loader2, Terminal, Sparkles, Code2, FlaskConical } from 'lucide-react';
 import { SampleSelector } from './components/SampleSelector';
-import { useState, useEffect, useRef } from 'react';
+import { lazy, useState, useEffect, useRef, type CSSProperties } from 'react';
 import { Header } from './components/Header';
-import { ExerciseBankModal } from './components/ExerciseBankModal';
 import { ExerciseItem, EXERCISES } from './data/exercises';
 import { ExerciseStatement } from './components/ExerciseStatement';
 import { CodeEditor } from './components/CodeEditor';
 import { StdinInput } from './components/StdinInput';
 import { TraceSummary } from './components/TraceSummary';
+import { Splitter, useStoredNumber } from './components/Splitter';
 import { ControlBar } from './components/ControlBar';
 import { VisualizationPanel } from './components/VisualizationPanel';
 import { BottomTabs } from './components/BottomTabs';
@@ -19,13 +18,18 @@ import { TraceEvent, VariableRoleMap, ThemeMode } from './engine/types';
 import { SAMPLES } from './data/samples';
 import { EXERCISE_SOLUTIONS } from './data/exerciseSolutions';
 import { SamplePreview, PreviewSample } from './components/SamplePreview';
-import { getFallbackDemoTrace } from './data/demoTraces';
 import { compactTrace, dropDeletedNodes, hideUninitialized } from './engine/compact';
 import { readSavedRun, saveRun } from './utils/savedRun';
 import { isSafeExamBrowser } from './engine/seb';
-import { ExamMode } from './components/ExamMode';
-import { loadSession } from './engine/examGrading';
-import { practiceSpec, ExamSpec } from './data/exams';
+import { LazyBoundary } from './components/LazyBoundary';
+import { hasOpenExam } from './engine/examSession';
+import type { ExamSpec } from './data/exams';
+
+// Nạp khi cần: ngân hàng đề, gia sư và bản ghi bài mẫu chiếm phần lớn dung lượng trang.
+const ExamMode = lazy(() => import('./components/ExamMode').then(m => ({ default: m.ExamMode })));
+const ExerciseBankModal = lazy(() => import('./components/ExerciseBankModal').then(m => ({ default: m.ExerciseBankModal })));
+const TutorPanel = lazy(() => import('./components/TutorPanel').then(m => ({ default: m.TutorPanel })));
+const loadDemoTraces = () => import('./data/demoTraces');
 
 function App() {
   const [savedRun, setSavedRun] = useState(readSavedRun);
@@ -55,14 +59,21 @@ function App() {
   const [selectedExercise, setSelectedExercise] = useState<ExerciseItem | null>(null);
   const [showProblem, setShowProblem] = useState(true);
   const [showHints, setShowHints] = useState(false);
+  const [split, setSplit] = useStoredNumber('codelens.split', 45, 25, 75);
+  const [explainOpen, setExplainOpen] = useState(true);
+  const [vizFocus, setVizFocus] = useState(false);
+  // Phones show one pane at a time.
+  const [mobilePane, setMobilePane] = useState<'code' | 'result'>('code');
   const [tutorOpen, setTutorOpen] = useState(false);
   // Why a run stopped early, so the tutor can point at an endless loop.
   const [runLimits, setRunLimits] = useState({ time: false, steps: false });
 
+  // Giữ lại sau lần mở đầu để bộ lọc không bị mất khi đóng.
+  const [bankLoaded, setBankLoaded] = useState(false);
   const [isExerciseBankOpen, setIsExerciseBankOpen] = useState(false);
   // Mở lại phòng thi nếu còn phiên thi chưa nộp (ví dụ sau khi tải lại trang).
   // Safe Exam Browser chỉ dùng để thi nên mở thẳng phòng thi.
-  const [isExamOpen, setIsExamOpen] = useState(() => { const s = loadSession(); return (!!s && !s.submittedAt) || isSafeExamBrowser(); });
+  const [isExamOpen, setIsExamOpen] = useState(() => hasOpenExam() || isSafeExamBrowser());
   const [examDraft, setExamDraft] = useState<ExamSpec | null>(null);
   const [theme, setTheme] = useState<ThemeMode>(() => {
     try {
@@ -161,13 +172,18 @@ function App() {
       const ids = (bai ?? '').split(',').map(x => x.trim()).filter(Boolean);
       const exercise = EXERCISES.find(e => e.id === ids[0]);
       if (exercise) { handleSelectExercise(exercise); return; }
-      const spec = practiceSpec(ids);
-      if (spec) { setExamDraft(spec); setIsExamOpen(true); }
+      import('./data/exams').then(({ practiceSpec }) => {
+        const spec = practiceSpec(ids);
+        if (spec) { setExamDraft(spec); setIsExamOpen(true); }
+      }, () => setError('Không tải được ngân hàng đề. Hãy kiểm tra mạng rồi mở lại đường dẫn.'));
     };
     openFromHash();
     window.addEventListener('hashchange', openFromHash);
     return () => window.removeEventListener('hashchange', openFromHash);
   }, []);
+
+  // Xem trước bài mẫu thì tải sẵn bản ghi, để nhấn "Thử mẫu riêng" là có ngay.
+  useEffect(() => { if (previewSample && SAMPLES.some(x => x.id === previewSample.id)) loadDemoTraces().catch(() => {}); }, [previewSample]);
 
   const toggleTheme = () => setTheme(prev => prev === 'dark' ? 'light' : 'dark');
 
@@ -205,6 +221,7 @@ function App() {
       setSavedRun(saved); setSaveFailed(false);
     }
     setSampleWorkspace(sample.name);
+    setMobilePane('result');
     setSelectedExercise(null);
     invalidateRun();
     setExecutionMode('visualize');
@@ -217,22 +234,20 @@ function App() {
     setCompilationError(undefined);
     setRuntimeError(undefined);
     setStdout('');
-    {
-      const fallback = getFallbackDemoTrace(sample.code, sample.stdin);
-      if (fallback && fallback.trace) {
-        setTrace(fallback.trace as TraceEvent[]);
-        setTraceCode(sample.code);
-        setTraceStdin(sample.stdin);
-        setIsDemo(true);
-        setSandboxWarning('Bản ghi bài mẫu: đúng với code và input gốc. Nhấn Chạy để thực thi trên backend.');
-        reset();
-        return null;
-      }
-    }
     setTrace([]);
     setTraceCode(sample.code);
     setTraceStdin(sample.stdin);
     reset();
+    const runId = runIdRef.current;
+    loadDemoTraces().then(({ getFallbackDemoTrace }) => {
+      const fallback = getFallbackDemoTrace(sample.code, sample.stdin);
+      // Người học có thể đã sửa code, chạy hoặc rời mẫu trong lúc tải.
+      if (!fallback?.trace || runId !== runIdRef.current) return;
+      setTrace(fallback.trace as TraceEvent[]);
+      setIsDemo(true);
+      setSandboxWarning('Bản ghi bài mẫu: đúng với code và input gốc. Nhấn Chạy để thực thi trên backend.');
+      reset();
+    }, () => { if (runId === runIdRef.current) setError('Không tải được bản ghi của bài mẫu. Nhấn Chạy để thực thi trên backend.'); });
     return null;
   };
 
@@ -248,6 +263,7 @@ function App() {
       setSaveFailed(!saved);
     }
     setNativeResult(null);
+    setMobilePane('result');
     setIsLoading(true);
     setIsDemo(false);
     setError(null);
@@ -349,25 +365,45 @@ function App() {
     invalidateRun(); setExecutionMode(mode); setTrace([]); setStdout(''); setIsDemo(false);
   };
 
+  const focusMode = vizFocus && executionMode === 'visualize';
+  useEffect(() => {
+    if (!focusMode) return;
+    const leave = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) setVizFocus(false); };
+    window.addEventListener('keydown', leave);
+    return () => window.removeEventListener('keydown', leave);
+  }, [focusMode]);
+
+  const saveStatus = sampleWorkspace
+    ? 'Bạn đang thử mẫu riêng. Code chính được giữ và lưu trên trình duyệt; chạy mẫu không ghi đè bản lưu chính.'
+    : saveFailed
+    ? 'Không lưu được trong trình duyệt. Hãy sao chép code để giữ lại.'
+    : savedRun && code === savedRun.code && stdin === savedRun.stdin && executionMode === savedRun.mode && standard === savedRun.standard
+    ? `Đã lưu code và input trên trình duyệt lúc ${new Date(savedRun.savedAt).toLocaleTimeString('vi-VN')}. Mở lại web sẽ khôi phục bản này.`
+    : savedRun
+    ? 'Thay đổi chưa lưu — nhấn Chạy để lưu bản mới.'
+    : 'Code và input sẽ tự động lưu trên trình duyệt khi bạn nhấn Chạy.';
+
   const prevEvent = currentStep > 0 ? trace[currentStep - 1] : null;
-  const matchesSavedRun = savedRun && code === savedRun.code && stdin === savedRun.stdin &&
-    executionMode === savedRun.mode && standard === savedRun.standard;
 
   return (
-    <div className="app-shell text-[var(--text-primary)]">
-      {isExamOpen && <ExamMode key={examDraft?.id ?? 'lobby'} theme={theme} initialDraft={examDraft} onExit={() => { setIsExamOpen(false); setExamDraft(null); }} />}
+    <div className={`app-shell text-[var(--text-primary)] ${focusMode ? 'focus-viz' : ''}`}>
+      {isExamOpen && <LazyBoundary what="phòng thi" onClose={() => setIsExamOpen(false)}>
+        <ExamMode key={examDraft?.id ?? 'lobby'} theme={theme} initialDraft={examDraft} onExit={() => { setIsExamOpen(false); setExamDraft(null); }} />
+      </LazyBoundary>}
       <SamplePreview sample={previewSample} onClose={() => setPreviewSample(null)} onTry={handleSelectSample} />
-      <ExerciseBankModal 
-        isOpen={isExerciseBankOpen} 
-        onClose={() => setIsExerciseBankOpen(false)} 
-        onSelect={handleSelectExercise}
-        onPreview={previewExercise}
-      />
+      {bankLoaded && <LazyBoundary what="ngân hàng bài tập" onClose={() => { setIsExerciseBankOpen(false); setBankLoaded(false); }}>
+        <ExerciseBankModal
+          isOpen={isExerciseBankOpen}
+          onClose={() => setIsExerciseBankOpen(false)}
+          onSelect={handleSelectExercise}
+          onPreview={previewExercise}
+        />
+      </LazyBoundary>}
       <Header
         theme={theme}
         toggleTheme={toggleTheme}
         onSelectSample={setPreviewSample}
-        onOpenExerciseBank={() => setIsExerciseBankOpen(true)}
+        onOpenExerciseBank={() => { setBankLoaded(true); setIsExerciseBankOpen(true); }}
         onOpenExam={() => setIsExamOpen(true)}
         onOpenTutor={() => setTutorOpen(open => !open)}
         isBackendAvailable={backendAvailable}
@@ -380,26 +416,15 @@ function App() {
           <button aria-pressed={executionMode === 'visualize'} disabled={isLoading} onClick={() => changeMode('visualize')}><Sparkles size={16} />Trực quan hóa</button>
           <button aria-pressed={executionMode === 'run'} disabled={isLoading} onClick={() => changeMode('run')}><Terminal size={16} />Chạy C++</button>
         </div>
-        <span className="workspace-caption">{executionMode === 'run' ? 'Biên dịch code gốc. Kiểm tra kết quả.' : 'Quan sát từng bước. Hiểu cách thuật toán hoạt động.'}</span>
+        {sampleWorkspace && <span className="sample-pill" title={saveStatus}>
+          <FlaskConical size={14} aria-hidden="true" /><span><span className="sample-pill-label">Vùng thử mẫu: </span><b>{sampleWorkspace}</b></span>
+          <button onClick={returnToMain}>Quay về code chính</button>
+        </span>}
+        <span role="status" aria-live="polite" className="save-status" title={saveStatus}>{saveStatus}</span>
         <SampleSelector onSelect={setPreviewSample} currentCode={code} />
       </div>
-      <div role="status" aria-live="polite" className="save-status">
-        {sampleWorkspace
-          ? 'Bạn đang thử mẫu riêng. Code chính được giữ và lưu trên trình duyệt; chạy mẫu không ghi đè bản lưu chính.'
-          : saveFailed
-          ? 'Không lưu được trong trình duyệt. Hãy sao chép code để giữ lại.'
-          : matchesSavedRun
-            ? `Đã lưu code và input trên trình duyệt lúc ${new Date(savedRun.savedAt).toLocaleTimeString('vi-VN')}. Mở lại web sẽ khôi phục bản này.`
-            : savedRun
-              ? 'Thay đổi chưa lưu — nhấn Chạy để lưu bản mới.'
-              : 'Code và input sẽ tự động lưu trên trình duyệt khi bạn nhấn Chạy.'}
-      </div>
-      {sampleWorkspace && <div className="flex flex-wrap items-center justify-between gap-2 p-3 bg-blue-500/10 border-b border-blue-500/30 text-sm">
-        <span><strong>Vùng thử mẫu:</strong> {sampleWorkspace} · Chỉnh sửa mẫu chỉ giữ trong phiên này.</span>
-        <button onClick={returnToMain} className="px-3 py-2 rounded bg-[var(--accent)] text-white">Quay về code chính</button>
-      </div>}
       {selectedExercise && (
-        <div className="p-3 max-h-[38vh] overflow-auto shrink-0 bg-blue-500/10 border-l-4 border-blue-500 text-sm flex flex-col gap-2">
+        <div className="exercise-pane p-3 max-h-[38vh] overflow-auto shrink-0 bg-blue-500/10 border-l-4 border-blue-500 text-sm flex flex-col gap-2">
           <div className="flex items-start justify-between gap-4">
             <strong className="text-blue-400 flex-1 min-w-0">[{selectedExercise.id}] {selectedExercise.title}</strong>
             <div className="flex items-center gap-3 shrink-0">
@@ -444,15 +469,20 @@ function App() {
       )}
       {(compilationError || runtimeError) && <div role="alert" className="p-3 bg-red-500/15 text-red-500 whitespace-pre-wrap">{compilationError || runtimeError}</div>}
       {isStale && (
-        <div className="bg-yellow-500/20 text-yellow-600 dark:text-yellow-400 px-4 py-2 text-sm text-center border-b border-yellow-500/30 flex justify-center items-center gap-4">
+        <div className="notice-amber px-4 py-2 text-sm flex justify-center items-center gap-4">
           <span>Code hoặc input đã thay đổi. Kết quả đã cũ — cần chạy lại.</span>
-          <button onClick={handleRun} className="bg-yellow-500 hover:bg-yellow-600 text-white px-3 py-1 rounded text-xs transition-colors">
+          <button onClick={handleRun} className="notice-action px-3 py-1 rounded text-xs font-semibold">
             Chạy lại để cập nhật
           </button>
         </div>
       )}
 
-      <div className="workspace-grid">
+      <div className="pane-tabs" role="group" aria-label="Khung đang xem">
+        <button aria-pressed={mobilePane === 'code'} onClick={() => setMobilePane('code')}><Code2 size={16} />Code</button>
+        <button aria-pressed={mobilePane === 'result'} onClick={() => setMobilePane('result')}>{executionMode === 'run' ? <><Terminal size={16} />Kết quả</> : <><Sparkles size={16} />Trực quan</>}</button>
+      </div>
+
+      <div className="workspace-grid" data-pane={mobilePane} style={{ '--split': `${split}%` } as CSSProperties}>
         <div className="editor-pane workspace-pane">
           <div className="editor-toolbar">
             <span className="file-label"><Code2 size={16} />{sampleWorkspace ? 'Mẫu đang thử.cpp' : 'Code của tôi.cpp'}</span>
@@ -479,6 +509,12 @@ function App() {
           </div>
         </div>
 
+        <Splitter direction="columns" label="Độ rộng khung code" value={split} min={25} max={75} step={2} initial={45} onChange={setSplit}
+          fromPointer={(x, _y, bar) => {
+            const grid = bar.parentElement!.getBoundingClientRect();
+            return (x - grid.left) / grid.width * 100;
+          }} />
+
         <div className="result-pane workspace-pane">
           {executionMode === 'run' ? <section className="native-output" aria-label="Kết quả chạy C++">
             <div className="panel-heading"><Terminal size={17} /><h2>Kết quả chương trình</h2><span>{nativeResult ? (nativeResult.success ? 'Hoàn tất' : 'Có lỗi') : 'Sẵn sàng'}</span></div>
@@ -487,11 +523,14 @@ function App() {
             </div>}
           </section> : <>
           {currentEvent && !isStale && <div className="step-explanation" aria-live="polite">
+            <div className="flex items-center justify-between gap-3">
             <strong>{currentEvent.event === 'stdout' && currentEvent.callStack.length === 0 ? 'Đầu ra cuối bản ghi' : `Dòng ${currentEvent.line}`} · Bước {currentStep + 1}/{totalSteps}</strong>
+            <button className="viz-tool" aria-expanded={explainOpen} onClick={() => setExplainOpen(open => !open)}>{explainOpen ? 'Thu gọn giải thích' : 'Mở giải thích'}</button>
+            </div>
             {currentStep === totalSteps - 1 && <p className="text-sm mt-1 text-[var(--accent)]">Đã đến cuối bản ghi{runtimeError ? ' — chương trình có lỗi, xem thông báo phía trên.' : '.'}</p>}
-            <SimpleStepExplanation event={currentEvent} previous={prevEvent} nextEvent={trace[currentStep + 1]} code={traceCode} trace={trace} />
+            {explainOpen && <SimpleStepExplanation event={currentEvent} previous={prevEvent} nextEvent={trace[currentStep + 1]} code={traceCode} trace={trace} />}
           </div>}
-          <div className="flex-1 min-h-[520px]">
+          <div className="viz-slot flex-1 min-h-[520px]">
             <VisualizationPanel
               prevEvent={isStale ? null : prevEvent}
               nextEvent={isStale ? null : trace[currentStep + 1]}
@@ -499,6 +538,8 @@ function App() {
               event={isStale ? null : currentEvent}
               variableRoles={variableRoles}
               isDemo={isDemo}
+              focusMode={focusMode}
+              onToggleFocus={() => setVizFocus(on => !on)}
             />
           </div>
           </>}
@@ -539,7 +580,7 @@ function App() {
       />
       </>}
 
-      {tutorOpen ? <TutorPanel onClose={() => setTutorOpen(false)} context={{
+      {tutorOpen ? <LazyBoundary what="gia sư" onClose={() => setTutorOpen(false)}><TutorPanel onClose={() => setTutorOpen(false)} context={{
         code: trace.length && !isStale ? traceCode : code,
         trace: isStale ? [] : trace,
         step: currentStep,
@@ -547,7 +588,7 @@ function App() {
         exercise: selectedExercise,
         runtimeError, compilationError,
         timeLimitExceeded: runLimits.time, stepLimitExceeded: runLimits.steps,
-      }} /> : null}
+      }} /></LazyBoundary> : null}
     </div>
   );
 }

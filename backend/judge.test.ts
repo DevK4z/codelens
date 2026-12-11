@@ -2,12 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
-import { normalizeOutput } from './src/routes/judge.js';
 
 // Runs through LocalRunner from loopback, so it needs g++ but not Docker.
 process.env.RUNNER = 'local';
 process.env.JUDGE_TIMEOUT_MS = '1500';
-process.env.RATE_LIMIT_PER_MIN = '6';
+process.env.JUDGE_TOTAL_TIMEOUT_MS = '2500';
+process.env.RATE_LIMIT_PER_MIN = '8';
+// Imported after the limits above are set: judge.ts reads them when it loads.
+const { normalizeOutput } = await import('./src/routes/judge.js');
 const { createApp } = await import('./src/app.js');
 const server = createApp().listen(0, '127.0.0.1');
 await once(server, 'listening');
@@ -60,6 +62,29 @@ test('a looping submission gets time_limit_exceeded per test', async () => {
   assert.deepEqual(body.tests.map((t: { verdict: string }) => t.verdict), ['time_limit_exceeded']);
 });
 
+test('a looping submission is stopped after three timeouts in a row, with one result per test', async () => {
+  const started = Date.now();
+  const res = await judge({ language: 'cpp', code: 'int main(){ volatile int x = 0; for(;;) x++; }', tests: Array.from({ length: 30 }, () => ({ stdin: '', expected: '1' })) });
+  const body = await res.json();
+  assert.equal(body.tests.length, 30);
+  assert.ok(body.tests.every((t: { verdict: string }) => t.verdict === 'time_limit_exceeded'));
+  assert.match(body.tests[29].stderr, /Không chạy test này/);
+  assert.ok(Date.now() - started < 15000, `${Date.now() - started} ms instead of 45 s`);
+});
+
+test('a submission that is slow on every test stops at the total time budget', async () => {
+  const slow = '#include <iostream>\n#include <unistd.h>\nint main(){ usleep(700000); std::cout << 1; }';
+  const started = Date.now();
+  const body = await (await judge({ language: 'cpp', code: slow, tests: Array.from({ length: 30 }, () => ({ stdin: '', expected: '1' })) })).json();
+  const verdicts: string[] = body.tests.map((t: { verdict: string }) => t.verdict);
+  assert.equal(verdicts.length, 30);
+  assert.equal(verdicts[0], 'accepted');
+  assert.equal(verdicts[29], 'time_limit_exceeded');
+  assert.match(body.tests[29].stderr, /hết 2\.5 giây/);
+  assert.ok(verdicts.filter(v => v === 'accepted').length >= 2);
+  assert.ok(Date.now() - started < 15000);
+});
+
 test('invalid bodies get problem details; the shared limiter answers 429 with Retry-After', async () => {
   const bad = await judge({ language: 'cpp', code: doubler, tests: [] });
   assert.equal(bad.status, 422);
@@ -68,7 +93,7 @@ test('invalid bodies get problem details; the shared limiter answers 429 with Re
   assert.equal(tooLong.status, 422);
   const media = await fetch(`${base}/api/v1/judge`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: 'x' });
   assert.equal(media.status, 415);
-  // Six requests so far (three valid judgings, three rejected bodies) used the budget of 6 per minute.
+  // Eight requests so far (five valid judgings, three rejected bodies) used the budget of 8 per minute.
   const limited = await judge({ language: 'cpp', code: doubler, tests: [{ stdin: '1', expected: '2' }] });
   assert.equal(limited.status, 429);
   assert.ok(Number(limited.headers.get('retry-after')) > 0);

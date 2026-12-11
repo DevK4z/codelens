@@ -104,7 +104,7 @@ jobs:
 
       - name: Verify Windows CRLF build context can execute the entrypoint
         run: |
-          cp -R backend/sandbox /tmp/codelens-crlf
+          cp -R runner /tmp/codelens-crlf
           python3 - <<'PY'
           from pathlib import Path
           p = Path('/tmp/codelens-crlf/run.sh')
@@ -123,13 +123,6 @@ jobs:
           assert result['stdout'] == 'ok', result
           assert len(result['trace']) > 0, result
           PY
-
-      - name: Verify alternate sandbox build context stays identical
-        run: |
-          diff runner/Dockerfile backend/sandbox/Dockerfile
-          diff runner/run.sh backend/sandbox/run.sh
-          diff runner/gdb_trace.py backend/sandbox/gdb_trace.py
-          diff runner/debug_result.py backend/sandbox/debug_result.py
 
   render-image:
     name: Render Image Sandbox Check

@@ -10,7 +10,7 @@ Dừng backend cũ bằng Ctrl+C. Mở PowerShell tại thư mục `codelens`, b
 
 ```powershell
 git pull --ff-only
-docker build -t codelens-sandbox ./backend/sandbox
+docker build -t codelens-sandbox ./runner
 cd backend
 npm ci
 npm run build

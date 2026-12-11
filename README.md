@@ -308,7 +308,7 @@ Production cần Docker daemon và image `codelens-sandbox`. Workflow hiện bui
 docker build -t codelens-sandbox ./runner
 ```
 
-**Cần thống nhất giao thức trước khi dùng:** DockerRunner hiện gửi JSON chứa `code` và `stdin`, nhưng `runner/run.sh` đọc toàn bộ stdin như mã C++ thuần. Repository còn có `backend/sandbox/`; không coi hai cấu hình này là tương đương. Build image thành công chưa xác nhận chạy code thành công.
+**Cần thống nhất giao thức trước khi dùng:** DockerRunner hiện gửi JSON chứa `code` và `stdin`, nhưng `runner/run.sh` đọc toàn bộ stdin như mã C++ thuần. Build image thành công chưa xác nhận chạy code thành công.
 
 Không chuyển API công khai sang LocalRunner để vượt lỗi Docker. Cần kiểm chứng cách ly, giới hạn tài nguyên và dọn container trước khi nhận code không tin cậy.
 
@@ -434,7 +434,7 @@ Khi tự chạy backend bằng Docker (VPS hoặc máy cá nhân), sau khi cập
 
 ```powershell
 # Từ thư mục gốc repository; Docker Desktop phải đang chạy
- docker build -t codelens-sandbox ./backend/sandbox
+ docker build -t codelens-sandbox ./runner
  cd backend
  npm ci
  npm run build

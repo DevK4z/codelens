@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Splitter, useStoredNumber } from './Splitter';
 import { Database, Layers, Lightbulb, Terminal } from 'lucide-react';
 import { TraceEvent, VariableRoleMap, VariableRole } from '../engine/types';
 import { VariablePanel } from './VariablePanel';
@@ -26,6 +27,7 @@ export function BottomTabs({
   stdout, compilationError, runtimeError, sandboxWarning, code
 }: BottomTabsProps) {
   const [expanded, setExpanded] = useState(false);
+  const [height, setHeight] = useStoredNumber('codelens.drawer', 250, 120, 640);
   const [activeTab, setActiveTab] = useState<TabType>('vars');
 
   const tabs = [
@@ -36,13 +38,15 @@ export function BottomTabs({
   ];
 
   return (
-    <div className={`${expanded ? 'h-[250px] min-h-[150px]' : 'h-auto shrink-0'} flex flex-col border-t border-[var(--border)] bg-[var(--bg-panel)] relative z-10`}>
-      <div className="flex bg-[var(--bg-secondary)] border-b border-[var(--border)]">
+    <div style={expanded ? { height: `min(${height}px, 60dvh)` } : undefined} className={`bottom-drawer shrink-0 flex flex-col border-t border-[var(--border)] bg-[var(--bg-panel)] relative z-10`}>
+      {expanded && <Splitter direction="rows" label="Chiều cao bảng bên dưới" value={height} min={120} max={640} step={20} initial={250} onChange={setHeight}
+        fromPointer={(_x, y, bar) => bar.parentElement!.getBoundingClientRect().bottom - y} />}
+      <div className="flex shrink-0 overflow-x-auto bg-[var(--bg-secondary)] border-b border-[var(--border)]">
         {tabs.map(tab => (
           <button
             key={tab.id}
             onClick={() => { setActiveTab(tab.id as TabType); setExpanded(true); }}
-            className={`flex items-center gap-2 px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+            className={`flex shrink-0 items-center gap-2 px-4 max-sm:px-3 py-2 text-sm font-medium whitespace-nowrap border-b-2 transition-colors ${
               activeTab === tab.id 
                 ? 'border-[var(--accent)] text-[var(--accent)] bg-[var(--bg-panel)]' 
                 : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-panel)]'
@@ -52,9 +56,9 @@ export function BottomTabs({
             {tab.label}
           </button>
         ))}
-        <button onClick={() => setExpanded(value => !value)} aria-expanded={expanded} className="ml-auto px-3 text-xs text-[var(--text-secondary)]">{expanded ? 'Thu gọn' : 'Mở rộng'}</button>
+        <button onClick={() => setExpanded(value => !value)} aria-expanded={expanded} className="ml-auto px-3 shrink-0 whitespace-nowrap text-xs text-[var(--text-secondary)]">{expanded ? 'Thu gọn' : 'Mở rộng'}</button>
       </div>
-      {expanded && <div className="flex-1 overflow-hidden">
+      {expanded && <div className="flex-1 min-h-0 overflow-hidden">
         {activeTab === 'vars' && <VariablePanel event={event} variableRoles={variableRoles} onRoleChange={onRoleChange} />}
         {activeTab === 'callstack' && <CallStackPanel event={event} />}
         {activeTab === 'explanation' && <ExplanationPanel event={event} prevEvent={prevEvent} nextEvent={nextEvent} code={code} stdout={stdout} />}

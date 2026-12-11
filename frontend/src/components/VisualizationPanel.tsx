@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Maximize2, Minimize2 } from 'lucide-react';
 import { TraceEvent, VariableRoleMap } from '../engine/types';
 import { indexable, lineFocus } from '../engine/lineFocus';
 import { ArrayViz } from './visualizations/ArrayViz';
@@ -15,11 +16,13 @@ interface VisualizationPanelProps {
   prevEvent?: TraceEvent | null;
   nextEvent?: TraceEvent | null;
   code?: string;
+  focusMode?: boolean;
+  onToggleFocus?: () => void;
 }
 
 const isMatrix = (value: unknown) => Array.isArray(value) && value.length > 0 && value.every(Array.isArray);
 
-export function VisualizationPanel({ event, variableRoles, isDemo, prevEvent, nextEvent, code = '' }: VisualizationPanelProps) {
+export function VisualizationPanel({ event, variableRoles, isDemo, prevEvent, nextEvent, code = '', focusMode, onToggleFocus }: VisualizationPanelProps) {
   const [selectedArray, setSelectedArray] = useState('');
   const focus = event ? lineFocus(event, nextEvent, code) : undefined;
   // Strings count as arrays only when the code indexes them, e.g. s[i].
@@ -37,7 +40,12 @@ export function VisualizationPanel({ event, variableRoles, isDemo, prevEvent, ne
     <div className="h-full w-full panel rounded-none border-none border-l border-b border-[var(--border)] flex flex-col relative bg-[var(--bg-panel)] overflow-hidden">
       <div className="p-2 border-b border-[var(--border)] flex justify-between items-center bg-[var(--bg-secondary)]">
         <h2 className="font-semibold text-sm">Trực quan hóa</h2>
-        {isDemo && <span className="bg-amber-500 text-white text-[10px] px-2 py-1 rounded font-bold uppercase">Bản ghi bài mẫu</span>}
+        <div className="flex items-center gap-2">
+          {isDemo && <span className="notice-amber text-[10px] px-2 py-1 rounded font-bold uppercase">Bản ghi bài mẫu</span>}
+          {onToggleFocus && <button className="viz-tool" aria-pressed={!!focusMode} onClick={onToggleFocus} title={focusMode ? 'Thoát toàn màn hình (Esc)' : 'Phóng to khung trực quan hóa'}>
+            {focusMode ? <Minimize2 size={15} /> : <Maximize2 size={15} />}<span>{focusMode ? 'Thoát' : 'Toàn màn hình'}</span>
+          </button>}
+        </div>
       </div>
       <div className="flex-1 min-h-0 overflow-auto bg-[var(--bg-primary)]">
         {!event ? (

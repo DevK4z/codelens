@@ -31,9 +31,16 @@ services:
         value: "1"
       - key: MAX_QUEUED_RUNS
         value: "8"
+      # Visitors are told apart by CF-Connecting-IP: Render's edge is Cloudflare, which overwrites it.
+      - key: TRUST_CLOUDFLARE
+        value: "true"
       # One exam submission (all of its tests) is a single POST /api/v1/judge, so this is per submission.
       - key: RATE_LIMIT_PER_MIN
         value: "20"
       # Per-test limit when judging exam submissions: native runs, unlike GDB stepping above.
       - key: JUDGE_TIMEOUT_MS
         value: "5000"
+      # Whole submission, not counting compilation and the first test. Higher than the 25s default:
+      # at 0.1 CPU a correct Java or Python submission needs seconds per test.
+      - key: JUDGE_TOTAL_TIMEOUT_MS
+        value: "60000"

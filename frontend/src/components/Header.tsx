@@ -36,7 +36,7 @@ export function Header({ theme, toggleTheme, onOpenExerciseBank, isBackendAvaila
         </div>
       </div>
       
-      <div className="flex flex-wrap items-center gap-4">
+      <nav className="header-nav" aria-label="Các khu vực">
         <a
           href="./lo-trinh/"
           className="flex items-center gap-2 px-4 py-2 bg-purple-500/10 text-purple-600 dark:text-purple-400 hover:bg-purple-500/20 border border-purple-500/30 rounded-md font-medium text-sm transition-colors"
@@ -65,10 +65,12 @@ export function Header({ theme, toggleTheme, onOpenExerciseBank, isBackendAvaila
           <ClipboardList size={18} />
           Làm bài thi
         </button>}
+      </nav>
 
-        <div className="flex items-center gap-2 bg-[var(--bg-card)] px-3 py-1.5 rounded-full border border-[var(--border)] shadow-sm">
+      <div className="header-tools">
+        <div title={isBackendAvailable ? 'Đã kết nối backend' : 'Chưa kết nối backend'} className="flex items-center gap-2 bg-[var(--bg-card)] px-3 py-1.5 rounded-full border border-[var(--border)] shadow-sm">
           <div className={`w-2.5 h-2.5 rounded-full ${isBackendAvailable ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.6)]' : 'bg-red-500'}`}></div>
-          <span className="text-xs font-medium text-[var(--text-secondary)]">
+          <span className="header-status text-xs font-medium text-[var(--text-secondary)]">
             {isBackendAvailable ? 'Trực tuyến' : 'Chưa kết nối backend'}
           </span>
           {!isBackendAvailable && (

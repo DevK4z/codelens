@@ -18,8 +18,10 @@ const VM_MEMORY_MB = Number(process.env.SANDBOX_VM_MEMORY_MB || 2048);
 const memoryFor = (language: Language) => (language === 'java' || language === 'javascript' ? VM_MEMORY_MB : MEMORY_MB);
 // GDB stepping on a 0.1 CPU share (Render free) needs more than the default 5s; run.sh caps it at 20s.
 const RUN_TIMEOUT_MS = Number(process.env.RUN_TIMEOUT_MS || 5000);
+// Outside /tmp, which submissions cannot write to (see backend/Dockerfile): whatever a run writes stays
+// in its own directory and is deleted with it.
 // 0711: a run can enter its own directory but cannot list the others' names.
-const RUNS_DIR = join(tmpdir(), 'codelens-runs');
+const RUNS_DIR = process.env.RUNS_DIR || '/var/codelens-runs';
 
 // One uid per concurrent run; the jail only accepts 20000-29999.
 const freeUids = Array.from({ length: 64 }, (_, i) => 20000 + i);
@@ -135,13 +137,14 @@ function remember(key: string, result: RunResult) {
 
 // Splits off the "CODELENS-BUILD <length>" block run.sh wrote before the program started, stores it,
 // and leaves the output and its limit exactly as if the block had never been there.
-export function takeBuild(result: Jailed, maxBytes: number, store: (binary: Buffer) => Promise<unknown>): Jailed {
+export async function takeBuild(result: Jailed, maxBytes: number, store: (binary: Buffer) => Promise<unknown>): Promise<Jailed> {
   const header = /^CODELENS-BUILD (\d+)\n/.exec(result.stdout);
   if (!header) return result;
   const start = header[0].length, length = Number(header[1]);
   // A block cut short means run.sh was stopped before the program could start.
   if (result.stdout[start + length] !== '\n') return { ...result, stdout: '' };
-  store(Buffer.from(result.stdout.slice(start, start + length), 'base64')).catch(() => {});
+  // Stored before returning, so the next test of the same submission finds it.
+  await store(Buffer.from(result.stdout.slice(start, start + length), 'base64')).catch(() => {});
   let stdout = result.stdout.slice(start + length + 1);
   const room = Math.max(0, maxBytes - Buffer.byteLength(result.stderr));
   const overflow = result.overflow || Buffer.byteLength(stdout) > room;
@@ -174,7 +177,7 @@ export class SandboxRunner implements Runner {
       if (build && !(await lstat(build).catch(() => undefined))) { builds.delete(buildKey); build = undefined; }
       result = build
         ? await jailed([RUN], JSON.stringify({ ...request, build: 'reuse' }), outer, current.maxOutputBytes, (dir, uid) => placeBuild(build!, dir, uid), memory)
-        : takeBuild(await jailed([RUN], JSON.stringify({ ...request, build: 'emit' }), outer, current.maxOutputBytes + EMIT_ALLOWANCE, undefined, memory),
+        : await takeBuild(await jailed([RUN], JSON.stringify({ ...request, build: 'emit' }), outer, current.maxOutputBytes + EMIT_ALLOWANCE, undefined, memory),
           current.maxOutputBytes, binary => storeBuild(buildKey, binary));
     } else {
       result = await jailed([RUN], JSON.stringify(request), outer, current.maxOutputBytes, undefined, memory);
@@ -206,6 +209,8 @@ let verified: Promise<void> | undefined;
 // never serves submissions. A success is cached; a failure is retried on the next check.
 export function verifySandbox(): Promise<void> {
   verified ??= (async () => {
+    // Mounted by the container runtime, so the image cannot set its mode: the last shared place to fill.
+    await chmod('/dev/shm', 0o755).catch(() => {});
     const probe = 'import os, socket\nassert os.getuid() >= 20000, os.getuid()\ntry:\n    socket.socket()\nexcept PermissionError:\n    print("isolated")\n';
     const result = await jailed(['/usr/bin/python3', '-c', probe], '', 15000, 64 * 1024);
     assertIsolated(result);
