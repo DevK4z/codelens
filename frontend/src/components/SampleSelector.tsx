@@ -11,7 +11,7 @@ export function SampleSelector({ onSelect, currentCode }: SampleSelectorProps) {
 
   return (
     <select aria-label="Chọn bài mẫu"
-      className="px-3 py-2 bg-[var(--bg-panel)] border border-[var(--border)] rounded-md outline-none focus:border-[var(--accent)] text-sm max-w-[250px]"
+      className="h-8 px-2.5 bg-[var(--bg-panel)] border border-[var(--border)] rounded-lg outline-none focus:border-[var(--accent)] text-xs max-w-[230px]"
       value=""
       onChange={(e) => {
         const sample = SAMPLES.find(s => s.id === e.target.value);

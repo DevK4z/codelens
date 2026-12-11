@@ -26,65 +26,32 @@ export function Header({ theme, toggleTheme, onOpenExerciseBank, isBackendAvaila
 
   return (
     <header className="app-header">
-      <div className="flex items-center gap-3">
-        <div className="p-2 bg-[var(--accent)] rounded-lg text-white">
-          <Code size={24} />
-        </div>
-        <div>
-          <h1 className="text-xl font-bold">CodeLens</h1>
-          <p className="text-sm text-[var(--text-secondary)]">Không gian học thuật toán</p>
+      <div className="brand">
+        <div className="brand-mark"><Code size={20} /></div>
+        <div className="min-w-0">
+          <h1>CodeLens</h1>
+          <p>Không gian học thuật toán</p>
         </div>
       </div>
-      
+
+      {/* Same look for every destination; only the exam, which changes the whole screen, stands out. */}
       <nav className="header-nav" aria-label="Các khu vực">
-        <a
-          href="./lo-trinh/"
-          className="flex items-center gap-2 px-4 py-2 bg-purple-500/10 text-purple-600 dark:text-purple-400 hover:bg-purple-500/20 border border-purple-500/30 rounded-md font-medium text-sm transition-colors"
-        >
-          <Route size={18} />
-          Lộ trình học
-        </a>
-        <button
-          onClick={onOpenExerciseBank}
-          className="flex items-center gap-2 px-4 py-2 bg-blue-500/10 text-blue-500 hover:bg-blue-500/20 border border-blue-500/30 rounded-md font-medium text-sm transition-colors"
-        >
-          <BookOpen size={18} />
-          Ngân hàng bài tập
-        </button>
-        {onOpenTutor && <button
-          onClick={onOpenTutor}
-          className="flex items-center gap-2 px-4 py-2 bg-[var(--accent)]/10 text-[var(--accent)] hover:bg-[var(--accent)]/20 border border-[var(--accent)]/40 rounded-md font-medium text-sm transition-colors"
-        >
-          <Bot size={18} />
-          Trợ lý DSA
-        </button>}
-        {onOpenExam && <button
-          onClick={onOpenExam}
-          className="flex items-center gap-2 px-4 py-2 bg-green-500/10 text-green-600 dark:text-green-400 hover:bg-green-500/20 border border-green-500/30 rounded-md font-medium text-sm transition-colors"
-        >
-          <ClipboardList size={18} />
-          Làm bài thi
-        </button>}
+        <a href="./lo-trinh/" className="nav-link"><Route size={16} aria-hidden="true" />Lộ trình học</a>
+        <button onClick={onOpenExerciseBank} className="nav-link"><BookOpen size={16} aria-hidden="true" />Ngân hàng bài tập</button>
+        {onOpenTutor && <button onClick={onOpenTutor} className="nav-link"><Bot size={16} aria-hidden="true" />Trợ lý DSA</button>}
+        {onOpenExam && <button onClick={onOpenExam} className="nav-link nav-cta"><ClipboardList size={16} aria-hidden="true" />Làm bài thi</button>}
       </nav>
 
       <div className="header-tools">
-        <div title={isBackendAvailable ? 'Đã kết nối backend' : 'Chưa kết nối backend'} className="flex items-center gap-2 bg-[var(--bg-card)] px-3 py-1.5 rounded-full border border-[var(--border)] shadow-sm">
-          <div className={`w-2.5 h-2.5 rounded-full ${isBackendAvailable ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.6)]' : 'bg-red-500'}`}></div>
-          <span className="header-status text-xs font-medium text-[var(--text-secondary)]">
-            {isBackendAvailable ? 'Trực tuyến' : 'Chưa kết nối backend'}
-          </span>
+        <div role="status" title={isBackendAvailable ? 'Đã kết nối máy chủ chạy code' : 'Chưa kết nối máy chủ chạy code'} className={`backend-status ${isBackendAvailable ? 'is-online' : 'is-offline'}`}>
+          <span className="backend-dot" aria-hidden="true" />
+          <span className={isBackendAvailable ? 'sr-only' : 'header-status'}>{isBackendAvailable ? 'Trực tuyến' : 'Chưa kết nối'}</span>
           {!isBackendAvailable && (
-            <button 
-              onClick={handleCheck}
-              disabled={checking}
-              className="ml-2 text-[var(--accent)] hover:text-[var(--accent-hover)] transition-colors disabled:opacity-50"
-              title="Thử kết nối lại"
-            >
+            <button onClick={handleCheck} disabled={checking} className="text-[var(--accent)] disabled:opacity-50" title="Thử kết nối lại" aria-label="Thử kết nối lại">
               <RefreshCw size={14} className={checking ? 'animate-spin' : ''} />
             </button>
           )}
         </div>
-
         <ThemeToggle theme={theme} toggleTheme={toggleTheme} />
       </div>
     </header>

@@ -1,4 +1,4 @@
-import { Play, Loader2, Terminal, Sparkles, Code2, FlaskConical } from 'lucide-react';
+import { Play, Loader2, Terminal, Sparkles, Code2, FlaskConical, BookOpen, X, CheckCircle2, AlertTriangle, CircleDashed, ChevronDown, ChevronUp } from 'lucide-react';
 import { SampleSelector } from './components/SampleSelector';
 import { lazy, useCallback, useMemo, useState, useEffect, useRef, type CSSProperties } from 'react';
 import { Header } from './components/Header';
@@ -63,7 +63,8 @@ function App() {
   const [showProblem, setShowProblem] = useState(true);
   const [showHints, setShowHints] = useState(false);
   const [split, setSplit] = useStoredNumber('codelens.split', 45, 25, 75);
-  const [explainOpen, setExplainOpen] = useState(true);
+  const [explainChoice, setExplainChoice] = useStoredChoice('codelens.explain', 'open', ['open', 'closed']);
+  const explainOpen = explainChoice === 'open';
   const [vizFocus, setVizFocus] = useState(false);
   // Phones show one pane at a time.
   const [mobilePane, setMobilePane] = useState<'code' | 'result'>('code');
@@ -278,6 +279,7 @@ function App() {
     }
     setNativeResult(null);
     setMobilePane('result');
+    setShowProblem(false);
     setIsLoading(true);
     setIsDemo(false);
     setError(null);
@@ -430,6 +432,12 @@ function App() {
     : savedRun
     ? 'Thay đổi chưa lưu — nhấn Chạy để lưu bản mới.'
     : 'Code và input sẽ tự động lưu trên trình duyệt khi bạn nhấn Chạy.';
+  // Short form for the toolbar; the full sentence stays in the tooltip and for screen readers.
+  const saveBadge = saveFailed && !sampleWorkspace
+    ? { icon: <AlertTriangle size={14} />, text: 'Không lưu được', tone: 'warn' }
+    : savedRun && !sampleWorkspace && code === savedRun.code && stdin === savedRun.stdin && executionMode === savedRun.mode && standard === savedRun.standard
+    ? { icon: <CheckCircle2 size={14} />, text: `Đã lưu ${new Date(savedRun.savedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`, tone: 'ok' }
+    : { icon: <CircleDashed size={14} />, text: sampleWorkspace ? 'Bản thử không lưu' : savedRun ? 'Chưa lưu' : 'Tự lưu khi Chạy', tone: 'muted' };
 
   const counts = useMemo(() => runningCounts(trace, facts), [trace, facts]);
   const prevEvent = currentStep > 0 ? trace[currentStep - 1] : null;
@@ -469,43 +477,11 @@ function App() {
           <FlaskConical size={14} aria-hidden="true" /><span><span className="sample-pill-label">Vùng thử mẫu: </span><b>{sampleWorkspace}</b></span>
           <button onClick={returnToMain}>Quay về code chính</button>
         </span>}
-        <span role="status" aria-live="polite" className="save-status" title={saveStatus}>{saveStatus}</span>
-        <SampleSelector onSelect={setPreviewSample} currentCode={code} />
+        <span role="status" aria-live="polite" className={`save-status save-${saveBadge.tone}`} title={saveStatus}>
+          {saveBadge.icon}<span aria-hidden="true">{saveBadge.text}</span><span className="sr-only">{saveStatus}</span>
+        </span>
+        <div className="toolbar-end"><SampleSelector onSelect={setPreviewSample} currentCode={code} /></div>
       </div>
-      {selectedExercise && (
-        <div className="exercise-pane p-3 max-h-[38vh] overflow-auto shrink-0 bg-blue-500/10 border-l-4 border-blue-500 text-sm flex flex-col gap-2">
-          <div className="flex items-start justify-between gap-4">
-            <strong className="text-blue-400 flex-1 min-w-0">[{selectedExercise.id}] {selectedExercise.title}</strong>
-            <div className="flex items-center gap-3 shrink-0">
-              <button onClick={() => setShowProblem(!showProblem)} aria-expanded={showProblem} className="text-[var(--accent)] hover:underline">{showProblem ? 'Thu gọn đề' : 'Mở đề'}</button>
-              <button onClick={() => setSelectedExercise(null)} className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]" aria-label="Ẩn đề bài">✕</button>
-            </div>
-          </div>
-          {showProblem && <ExerciseStatement key={selectedExercise.id} exercise={selectedExercise} onUseInput={editInput} wide />}
-
-          <div className="flex gap-3 mt-1">
-            {selectedExercise.hints && selectedExercise.hints.length > 0 && (
-              <button onClick={() => setShowHints(!showHints)} className="text-[var(--accent)] hover:underline flex items-center gap-1">
-                💡 {showHints ? 'Ẩn gợi ý' : `Xem gợi ý (${selectedExercise.hints.length})`}
-              </button>
-            )}
-            {EXERCISE_SOLUTIONS[selectedExercise.id] && (
-              <button onClick={() => previewExercise(selectedExercise)} className="text-green-500 hover:underline flex items-center gap-1">
-                📜 Xem code mẫu
-              </button>
-            )}
-          </div>
-          
-          {showHints && selectedExercise.hints && selectedExercise.hints.length > 0 && (
-            <div className="mt-2 pl-4 border-l-2 border-[var(--accent)] text-xs text-[var(--text-primary)] flex flex-col gap-2">
-              {selectedExercise.hints.map((hint, i) => (
-                <p key={i}><strong>Gợi ý {i + 1}:</strong> {hint}</p>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
       {(connectionError || error) && (
         <div role="alert" className="p-3 bg-red-500/15 border-l-4 border-red-500 text-[var(--text-primary)] flex items-center justify-between text-sm">
           <div><strong>{connectionError ? 'Chưa kết nối máy chủ chạy code' : 'Không thể hoàn tất lần chạy'}</strong>
@@ -534,7 +510,11 @@ function App() {
       <div className="workspace-grid" data-pane={mobilePane} style={{ '--split': `${split}%` } as CSSProperties}>
         <div className="editor-pane workspace-pane">
           <div className="editor-toolbar">
-            <span className="file-label"><Code2 size={16} />{sampleWorkspace ? 'Mẫu đang thử.cpp' : 'Code của tôi.cpp'}</span>
+            {selectedExercise ? <div className="pane-switch" role="tablist" aria-label="Khung bên trái">
+              <button role="tab" aria-selected={showProblem} onClick={() => setShowProblem(true)}><BookOpen size={15} aria-hidden="true" />Đề bài</button>
+              <button role="tab" aria-selected={!showProblem} onClick={() => setShowProblem(false)}><Code2 size={15} aria-hidden="true" />Code</button>
+            </div> : <span className="file-label"><Code2 size={16} />{sampleWorkspace ? 'Mẫu đang thử.cpp' : 'Code của tôi.cpp'}</span>}
+            {selectedExercise && <span className="exercise-chip" title={`[${selectedExercise.id}] ${selectedExercise.title}`}>{selectedExercise.id}</span>}
             <select aria-label="Chuẩn C++" value={standard} disabled={isLoading} onChange={e => { invalidateRun(); setStandard(e.target.value as 'gnu++17' | 'gnu++20'); setTrace([]); setStdout(''); }}>
               <option value="gnu++17">GNU++17</option><option value="gnu++20">GNU++20</option>
             </select>
@@ -543,7 +523,26 @@ function App() {
               {isLoading ? 'Đang chạy…' : 'Chạy'}
             </button>
           </div>
-          <div className="editor-content">
+          {selectedExercise && <div className="problem-pane" role="tabpanel" aria-label="Đề bài" hidden={!showProblem}>
+            <div className="problem-head">
+              <h2>[{selectedExercise.id}] {selectedExercise.title}</h2>
+              <button onClick={() => setSelectedExercise(null)} className="icon-button" aria-label="Ẩn đề bài" title="Bỏ chọn bài tập"><X size={16} /></button>
+            </div>
+            <ExerciseStatement key={selectedExercise.id} exercise={selectedExercise} onUseInput={value => { editInput(value); setShowProblem(false); }} />
+            <div className="problem-actions">
+              {selectedExercise.hints && selectedExercise.hints.length > 0 && (
+                <button onClick={() => setShowHints(!showHints)} aria-expanded={showHints}>💡 {showHints ? 'Ẩn gợi ý' : `Xem gợi ý (${selectedExercise.hints.length})`}</button>
+              )}
+              {EXERCISE_SOLUTIONS[selectedExercise.id] && <button onClick={() => previewExercise(selectedExercise)}>📜 Xem code mẫu</button>}
+              <button className="problem-go" onClick={() => setShowProblem(false)}><Code2 size={15} aria-hidden="true" />Viết code</button>
+            </div>
+            {showHints && selectedExercise.hints && selectedExercise.hints.length > 0 && (
+              <div className="pl-4 border-l-2 border-[var(--accent)] text-xs text-[var(--text-primary)] flex flex-col gap-2">
+                {selectedExercise.hints.map((hint, i) => <p key={i}><strong>Gợi ý {i + 1}:</strong> {hint}</p>)}
+              </div>
+            )}
+          </div>}
+          <div className="editor-content" hidden={!!selectedExercise && showProblem}>
             <CodeEditor
               code={code}
               onChange={editCode}
@@ -557,7 +556,7 @@ function App() {
               onLineNumber={playable ? runToLine : undefined}
             />
           </div>
-          <div className="stdin-pane">
+          <div className="stdin-pane" hidden={!!selectedExercise && showProblem}>
             <StdinInput value={stdin} onChange={editInput} />
           </div>
         </div>
@@ -575,15 +574,7 @@ function App() {
               <div className="empty-icon"><Terminal size={30} /></div><p className="eyebrow">TỪ Ý TƯỞNG ĐẾN KẾT QUẢ</p><h2>Thử nghiệm ý tưởng của bạn</h2><p>Viết code, nhập dữ liệu và nhấn Chạy.<br />Kết quả sẽ xuất hiện tại đây.</p><kbd>Ctrl + Enter</kbd>
             </div>}
           </section> : <>
-          {currentEvent && !isStale && <div className="step-explanation" aria-live="polite">
-            <div className="flex items-center justify-between gap-3">
-            <strong>{currentEvent.event === 'stdout' && currentEvent.callStack.length === 0 ? 'Đầu ra cuối bản ghi' : `Dòng ${currentEvent.line}`} · Bước {currentStep + 1}/{totalSteps}</strong>
-            <button className="viz-tool" aria-expanded={explainOpen} onClick={() => setExplainOpen(open => !open)}>{explainOpen ? 'Thu gọn giải thích' : 'Mở giải thích'}</button>
-            </div>
-            {currentStep === totalSteps - 1 && <p className="text-sm mt-1 text-[var(--accent)]">Đã đến cuối bản ghi{runtimeError ? ' — chương trình có lỗi, xem thông báo phía trên.' : '.'}</p>}
-            {explainOpen && <SimpleStepExplanation event={currentEvent} previous={prevEvent} nextEvent={trace[currentStep + 1]} code={traceCode} trace={trace} counts={counts[currentStep]} />}
-          </div>}
-          <div className="viz-slot flex-1 min-h-[520px]">
+          <div className="viz-slot">
             <VisualizationPanel
               prevEvent={isStale ? null : prevEvent}
               nextEvent={isStale ? null : trace[currentStep + 1]}
@@ -600,14 +591,23 @@ function App() {
               onToggleFocus={() => setVizFocus(on => !on)}
             />
           </div>
+          {currentEvent && !isStale && <div className={`step-explanation ${explainOpen ? 'is-open' : ''}`} aria-live="polite">
+            <div className="step-explanation-head">
+              <strong>{currentEvent.event === 'stdout' && currentEvent.callStack.length === 0 ? 'Đầu ra cuối bản ghi' : `Dòng ${currentEvent.line}`} · Bước {currentStep + 1}/{totalSteps}</strong>
+              {currentStep === totalSteps - 1 && <span className="text-xs text-[var(--accent)]">Đã đến cuối bản ghi{runtimeError ? ' — chương trình có lỗi, xem thông báo phía trên.' : '.'}</span>}
+              <button className="viz-tool ml-auto" aria-expanded={explainOpen} onClick={() => setExplainChoice(explainOpen ? 'closed' : 'open')}>
+                {explainOpen ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronUp size={14} aria-hidden="true" />}{explainOpen ? 'Thu gọn giải thích' : 'Mở giải thích'}
+              </button>
+            </div>
+            {explainOpen && <SimpleStepExplanation event={currentEvent} previous={prevEvent} nextEvent={trace[currentStep + 1]} code={traceCode} trace={trace} counts={counts[currentStep]} />}
+          </div>}
           </>}
         </div>
       </div>
 
       {executionMode === 'visualize' && <>
-      {!isStale && <TraceSummary trace={trace} />}
-
-      <ControlBar
+      <BottomTabs
+        leading={<ControlBar
         hideRun
         onRun={handleRun}
         isLoading={isLoading}
@@ -627,9 +627,8 @@ function App() {
         skipInput={readsInput ? skipInput : undefined}
         onSkipInput={on => setSkipInput(on ? 'yes' : 'no')}
         notice={runNotice}
-      />
-
-      <BottomTabs
+        info={!isStale && trace.length > 0 ? <TraceSummary trace={trace} facts={facts} /> : undefined}
+      />}
         event={isStale ? null : currentEvent}
         prevEvent={prevEvent}
         nextEvent={trace[currentStep + 1]}

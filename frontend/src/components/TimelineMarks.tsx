@@ -10,16 +10,26 @@ const KINDS: { label: string; color: string; row: number; has: (f: StepFacts) =>
   { label: 'in ra', color: '#ec4899', row: 3, has: f => f.prints },
 ];
 
+const useMarks = (facts: StepFacts[]) =>
+  useMemo(() => KINDS.map(kind => ({ ...kind, steps: facts.flatMap((f, i) => kind.has(f) ? [i] : []) })).filter(k => k.steps.length), [facts]);
+
+/** What each dot colour on the timeline means (only the kinds this run has). */
+export function TimelineLegend({ facts }: { facts: StepFacts[] }) {
+  const marks = useMarks(facts);
+  if (!marks.length) return null;
+  return <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px]">{marks.map(m => <span key={m.label}><b style={{ color: m.color }}>●</b> {m.label}</span>)}</div>;
+}
+
 /** Dots under the step slider for what happens at each step. */
-export function TimelineMarks({ facts }: { facts: StepFacts[] }) {
-  const marks = useMemo(() => KINDS.map(kind => ({ ...kind, steps: facts.flatMap((f, i) => kind.has(f) ? [i] : []) })).filter(k => k.steps.length), [facts]);
+export function TimelineMarks({ facts, legend = true }: { facts: StepFacts[]; legend?: boolean }) {
+  const marks = useMarks(facts);
   if (!marks.length || facts.length < 2) return null;
   const rows = [...new Set(marks.map(m => m.row))].sort();
-  return <div aria-hidden="true">
+  return <div aria-hidden="true" title={legend ? undefined : `Chấm màu: ${marks.map(m => m.label).join(', ')}`}>
     {/* Inset by half a slider thumb, so a dot sits under the thumb at its step. */}
-    <svg className="block w-full overflow-visible" height={rows.length * 6} viewBox={`0 0 ${facts.length - 1} ${rows.length * 6}`} preserveAspectRatio="none" style={{ padding: '0 8px' }}>
-      {marks.map(m => <path key={m.label} d={m.steps.map(i => `M${i},${rows.indexOf(m.row) * 6 + 3}h0`).join('')} stroke={m.color} strokeWidth="5" strokeLinecap="round" vectorEffect="non-scaling-stroke" fill="none" />)}
+    <svg className="block w-full overflow-visible" height={rows.length * 4} viewBox={`0 0 ${facts.length - 1} ${rows.length * 4}`} preserveAspectRatio="none" style={{ padding: '0 8px' }}>
+      {marks.map(m => <path key={m.label} d={m.steps.map(i => `M${i},${rows.indexOf(m.row) * 4 + 2}h0`).join('')} stroke={m.color} strokeWidth="4" strokeLinecap="round" vectorEffect="non-scaling-stroke" fill="none" />)}
     </svg>
-    <div className="flex flex-wrap gap-x-3 px-2 mt-0.5 text-[10px] text-[var(--text-secondary)]">{marks.map(m => <span key={m.label}><b style={{ color: m.color }}>●</b> {m.label}</span>)}</div>
+    {legend && <div className="px-2 mt-0.5 text-[var(--text-secondary)]"><TimelineLegend facts={facts} /></div>}
   </div>;
 }
