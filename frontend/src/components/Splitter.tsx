@@ -49,3 +49,14 @@ export function Splitter({ direction, label, value, min, max, step, initial, onC
     onPointerDown={e => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); }}
     onPointerMove={move} onDoubleClick={() => onChange(initial)} onKeyDown={key} />;
 }
+
+/** One of a few named choices, remembered in this browser. */
+export function useStoredChoice<T extends string>(key: string, initial: T, choices: T[]): [T, (value: T) => void] {
+  const [value, setValue] = useState<T>(() => {
+    try { const saved = localStorage.getItem(key) as T; return choices.includes(saved) ? saved : initial; } catch { return initial; }
+  });
+  return [value, next => {
+    setValue(next);
+    try { localStorage.setItem(key, next); } catch { /* The choice is kept for this visit. */ }
+  }];
+}

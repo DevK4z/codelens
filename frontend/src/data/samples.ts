@@ -1,4 +1,5 @@
 import type { VariableRoleMap } from '../engine/types';
+import { GDB_SAMPLES } from './samplesGdb.ts';
 
 export interface Sample {
   id: string;
@@ -57,6 +58,6 @@ export const SAMPLES: Sample[] = [
     code: `#include <iostream>\n#include <string>\nusing namespace std;\n\nint main() {\n    string s;\n    cin >> s;\n    int left = 0, right = s.size() - 1;\n    bool ok = true;\n    while (left < right) {\n        if (s[left] != s[right]) {\n            ok = false;\n            break;\n        }\n        left++;\n        right--;\n    }\n    cout << (ok ? "YES" : "NO") << endl;\n    return 0;\n}`,
     stdin: 'racecar',
     suggestedRoles: { left: 'left-pointer', right: 'right-pointer', ok: 'result' }
-  }
+  },
+  ...GDB_SAMPLES,
 ];
-

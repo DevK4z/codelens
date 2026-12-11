@@ -1,13 +1,16 @@
+import { useMemo } from 'react';
+import { STRUCTURE_LABEL, detectStructures } from '../engine/structures';
 import { TraceEvent, VariableRoleMap, VariableRole } from '../engine/types';
 
 interface VariablePanelProps {
   event: TraceEvent | null;
   variableRoles: VariableRoleMap;
   onRoleChange: (varName: string, role: VariableRole) => void;
+  code?: string;
 }
 
 const ROLES: { value: VariableRole; label: string }[] = [
-  { value: 'none', label: 'Không' },
+  { value: 'none', label: 'Tự động' },
   { value: 'array', label: 'Mảng' },
   { value: 'left-pointer', label: 'Con trỏ trái' },
   { value: 'right-pointer', label: 'Con trỏ phải' },
@@ -16,9 +19,11 @@ const ROLES: { value: VariableRole; label: string }[] = [
   { value: 'counter', label: 'Biến đếm' },
   { value: 'target', label: 'Mục tiêu' },
   { value: 'result', label: 'Kết quả' },
+  ...(['stack', 'queue', 'deque', 'priority-queue', 'map', 'set'] as const).map(value => ({ value, label: STRUCTURE_LABEL[value] })),
 ];
 
-export function VariablePanel({ event, variableRoles, onRoleChange }: VariablePanelProps) {
+export function VariablePanel({ event, variableRoles, onRoleChange, code = '' }: VariablePanelProps) {
+  const detected = useMemo(() => detectStructures(code), [code]);
   if (!event) return <div className="p-4 text-[var(--text-secondary)]">Chưa có dữ liệu. Hãy chạy chương trình.</div>;
 
   const vars = Object.entries(event.variables);
@@ -67,7 +72,7 @@ export function VariablePanel({ event, variableRoles, onRoleChange }: VariablePa
                     onChange={(e) => onRoleChange(name, e.target.value as VariableRole)}
                   >
                     {ROLES.map(r => (
-                      <option key={r.value} value={r.value}>{r.label}</option>
+                      <option key={r.value} value={r.value}>{r.value === 'none' && detected[name] ? `Tự động (${STRUCTURE_LABEL[detected[name].kind]})` : r.label}</option>
                     ))}
                   </select>
                 </td>

@@ -59,7 +59,7 @@ export function BottomTabs({
         <button onClick={() => setExpanded(value => !value)} aria-expanded={expanded} className="ml-auto px-3 shrink-0 whitespace-nowrap text-xs text-[var(--text-secondary)]">{expanded ? 'Thu gọn' : 'Mở rộng'}</button>
       </div>
       {expanded && <div className="flex-1 min-h-0 overflow-hidden">
-        {activeTab === 'vars' && <VariablePanel event={event} variableRoles={variableRoles} onRoleChange={onRoleChange} />}
+        {activeTab === 'vars' && <VariablePanel event={event} variableRoles={variableRoles} onRoleChange={onRoleChange} code={code} />}
         {activeTab === 'callstack' && <CallStackPanel event={event} />}
         {activeTab === 'explanation' && <ExplanationPanel event={event} prevEvent={prevEvent} nextEvent={nextEvent} code={code} stdout={stdout} />}
         {activeTab === 'console' && (

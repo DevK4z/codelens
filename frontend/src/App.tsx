@@ -1,6 +1,6 @@
 import { Play, Loader2, Terminal, Sparkles, Code2, FlaskConical } from 'lucide-react';
 import { SampleSelector } from './components/SampleSelector';
-import { lazy, useState, useEffect, useRef, type CSSProperties } from 'react';
+import { lazy, useMemo, useState, useEffect, useRef, type CSSProperties } from 'react';
 import { Header } from './components/Header';
 import { ExerciseItem, EXERCISES } from './data/exercises';
 import { ExerciseStatement } from './components/ExerciseStatement';
@@ -18,8 +18,11 @@ import { TraceEvent, VariableRoleMap, ThemeMode } from './engine/types';
 import { SAMPLES } from './data/samples';
 import { EXERCISE_SOLUTIONS } from './data/exerciseSolutions';
 import { SamplePreview, PreviewSample } from './components/SamplePreview';
+import { withHeap } from './engine/heap';
 import { compactTrace, dropDeletedNodes, hideUninitialized } from './engine/compact';
 import { readSavedRun, saveRun } from './utils/savedRun';
+import { analyzeTrace, runningCounts } from './engine/traceFacts';
+import { detectStructures, isContainer } from './engine/structures';
 import { isSafeExamBrowser } from './engine/seb';
 import { LazyBoundary } from './components/LazyBoundary';
 import { hasOpenExam } from './engine/examSession';
@@ -241,9 +244,10 @@ function App() {
     const runId = runIdRef.current;
     loadDemoTraces().then(({ getFallbackDemoTrace }) => {
       const fallback = getFallbackDemoTrace(sample.code, sample.stdin);
+      const gdb = !!fallback?.trace?.[0]?.detail?.startsWith('GCC/GDB:');
       // Người học có thể đã sửa code, chạy hoặc rời mẫu trong lúc tải.
       if (!fallback?.trace || runId !== runIdRef.current) return;
-      setTrace(fallback.trace as TraceEvent[]);
+      setTrace(gdb ? dropDeletedNodes(hideUninitialized(compactTrace(withHeap(fallback.trace), sample.code), sample.code), sample.code) : fallback.trace);
       setIsDemo(true);
       setSandboxWarning('Bản ghi bài mẫu: đúng với code và input gốc. Nhấn Chạy để thực thi trên backend.');
       reset();
@@ -316,11 +320,12 @@ function App() {
       if (response.trace.length > 0) {
         const lastVars = [...response.trace].reverse().find(event => Object.keys(event.variables).length > 0)?.variables || {};
         const autoRoles: Record<string, string> = {};
+        const kinds = detectStructures(code);
         let hasArray = false;
 
         for (const [key, val] of Object.entries(lastVars)) {
           if (Array.isArray(val)) {
-            if (!hasArray) {
+            if (!hasArray && !isContainer(kinds[key]?.kind)) {
               autoRoles[key] = 'array'; // Only assign one main array
               hasArray = true;
             }
@@ -328,7 +333,7 @@ function App() {
             const lower = key.toLowerCase();
             if (lower === 'left' || lower === 'l' || lower === 'start') autoRoles[key] = 'left-pointer';
             else if (lower === 'right' || lower === 'r' || lower === 'end') autoRoles[key] = 'right-pointer';
-            else if (lower === 'mid' || lower === 'm') autoRoles[key] = 'mid-pointer';
+            else if (lower === 'mid' || (lower === 'm' && ('l' in lastVars || 'left' in lastVars))) autoRoles[key] = 'mid-pointer';
             else if (lower.includes('target') || lower === 'key' || lower === 'x') autoRoles[key] = 'target';
             else if (lower.includes('res') || lower === 'ans') autoRoles[key] = 'result';
           }
@@ -383,6 +388,8 @@ function App() {
     ? 'Thay đổi chưa lưu — nhấn Chạy để lưu bản mới.'
     : 'Code và input sẽ tự động lưu trên trình duyệt khi bạn nhấn Chạy.';
 
+  const facts = useMemo(() => analyzeTrace(trace, traceCode), [trace, traceCode]);
+  const counts = useMemo(() => runningCounts(trace, facts), [trace, facts]);
   const prevEvent = currentStep > 0 ? trace[currentStep - 1] : null;
 
   return (
@@ -528,7 +535,7 @@ function App() {
             <button className="viz-tool" aria-expanded={explainOpen} onClick={() => setExplainOpen(open => !open)}>{explainOpen ? 'Thu gọn giải thích' : 'Mở giải thích'}</button>
             </div>
             {currentStep === totalSteps - 1 && <p className="text-sm mt-1 text-[var(--accent)]">Đã đến cuối bản ghi{runtimeError ? ' — chương trình có lỗi, xem thông báo phía trên.' : '.'}</p>}
-            {explainOpen && <SimpleStepExplanation event={currentEvent} previous={prevEvent} nextEvent={trace[currentStep + 1]} code={traceCode} trace={trace} />}
+            {explainOpen && <SimpleStepExplanation event={currentEvent} previous={prevEvent} nextEvent={trace[currentStep + 1]} code={traceCode} trace={trace} counts={counts[currentStep]} />}
           </div>}
           <div className="viz-slot flex-1 min-h-[520px]">
             <VisualizationPanel
@@ -538,6 +545,9 @@ function App() {
               event={isStale ? null : currentEvent}
               variableRoles={variableRoles}
               isDemo={isDemo}
+              trace={trace}
+              step={currentStep}
+              facts={facts}
               focusMode={focusMode}
               onToggleFocus={() => setVizFocus(on => !on)}
             />
