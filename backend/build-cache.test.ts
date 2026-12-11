@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { takeBuild, type Jailed } from './src/runner/sandboxRunner.js';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { buildCacheKey, takeBuild, type Jailed } from './src/runner/sandboxRunner.js';
 
 const jailed = (stdout: string, extra: Partial<Jailed> = {}): Jailed => ({ code: 0, stdout, stderr: '', killed: false, overflow: false, ...extra });
 const block = (binary: string) => { const b64 = Buffer.from(binary).toString('base64'); return `CODELENS-BUILD ${b64.length}\n${b64}\n`; };
@@ -37,4 +41,29 @@ test('the build is stored before the result is returned, and a failing store doe
   assert.equal(stored, true);
   const kept = await takeBuild(jailed(`${block('bin')}ok`), 1024, async () => { throw new Error('disk full'); });
   assert.equal(kept.stdout, 'ok');
+});
+
+test('C++ build cache separates debug (-O0 -g) and optimized (-O2) binaries', () => {
+  const code = 'int main() { return 0; }';
+  const dbg17 = buildCacheKey('cpp', 'gnu++17', true, code);
+  const opt17 = buildCacheKey('cpp', 'gnu++17', false, code);
+  const dbg20 = buildCacheKey('cpp', 'gnu++20', true, code);
+  assert.notEqual(dbg17, opt17);
+  assert.notEqual(dbg17, dbg20);
+  assert.equal(buildCacheKey('c', 'gnu++17', false, code), buildCacheKey('c', 'gnu++20', true, code));
+});
+
+test('debug_result.py honors soft timeLimitExceeded even when GDB exits 0', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'codelens-dbg-'));
+  try {
+    writeFileSync(join(dir, 'debug.trace'), '{"step":0,"line":27,"event":"line","callStack":[],"variables":{},"changed":[],"stdout":""}\n');
+    writeFileSync(join(dir, 'debug.result'), JSON.stringify({ exitCode: 1, stepLimitExceeded: false, timeLimitExceeded: true, runtimeError: null }));
+    const out = execFileSync('python3', [resolve('..', 'runner', 'debug_result.py'), '0'], { cwd: dir, encoding: 'utf8' });
+    const parsed = JSON.parse(out);
+    assert.equal(parsed.timeLimitExceeded, true);
+    assert.equal(parsed.stepLimitExceeded, false);
+    assert.equal(parsed.trace.length, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

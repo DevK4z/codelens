@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { createApp } from './src/app.js';
+import { formatLimitError } from './src/routes/runs.js';
 
 // Runs through LocalRunner from loopback, so it needs g++ but not Docker.
 process.env.RUNNER = 'local';
@@ -138,4 +139,18 @@ test('SIGTERM lets the request in progress finish, refuses new ones, then exits 
     assert.equal(run.tests?.[0]?.verdict, 'accepted', JSON.stringify(run));
     assert.deepEqual(await exited, [0, null]);
   } finally { child.kill('SIGKILL'); }
+});
+
+test('formatLimitError points out the hottest repeated line when a traced run loops', () => {
+  const loopTrace = Array.from({ length: 60 }, (_, i) => ({
+    step: i, line: i % 2 === 0 ? 27 : 28, event: 'line' as const, callStack: [], variables: {}, changed: [], stdout: '',
+  }));
+  const tle = formatLimitError('time_limit_exceeded', loopTrace, 'visualize');
+  assert.match(tle, /60 bước/);
+  assert.match(tle, /dòng 27 lặp 30 lần/);
+  const sle = formatLimitError('step_limit_exceeded', loopTrace, 'visualize');
+  assert.match(sle, /vượt giới hạn số bước/);
+  assert.match(sle, /dòng 27 lặp 30 lần/);
+  const nativeTle = formatLimitError('time_limit_exceeded', [], 'run');
+  assert.match(nativeTle, /vòng lặp vô hạn/);
 });

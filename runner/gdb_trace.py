@@ -6,15 +6,22 @@ import math
 import os
 import re
 import sys
+import time
 
 MAX_ITEMS = 100
 MAX_DEPTH = 4
 MAX_NODES = 64
 MAX_NODE_BYTES = 4096
+MAX_TRACE_BYTES = 1024 * 1024
 LIBRARY_TYPES = ('std::', '__gnu', '__cxx', '_IO_', '__')
 pointers = []
 node_cache = {}
 previous_heap = {}
+block_vars_cache = {}
+block_params_cache = {}
+block_ptrs_cache = {}
+const_global_cache = {}
+pc_loc_cache = {}
 starting = False
 resumed = set()
 rounds = set()
@@ -29,8 +36,19 @@ trace = []
 previous = {}
 exit_code = None
 signal = None
+timed_out = False
+trace_bytes = 0
+trace_overflow = False
+trace_stream = None
+stdout_size = -1
+stdout_text = ''
+stdout_bytes = b''
+started_at = time.monotonic()
 payload = json.load(open('payload.json'))
 limit = max(1, min(2000, int(payload.get('maxSteps', 1000))))
+timeout_s = max(1, min(20, math.ceil(int(payload.get('timeoutMs', 5000)) / 1000.0)))
+# Stop cleanly just before `timeout` kills GDB, so debug.result and debug.out are written in-process.
+soft_deadline = started_at + max(0.8, timeout_s - 1.5)
 
 def with_printer(v, depth):
     """Container contents through libstdc++'s printers, or None to read the raw fields instead.
@@ -125,46 +143,108 @@ def user_location(frame):
     sal = frame.find_sal()
     return sal if sal.symtab and sal.symtab.filename == SOURCE and sal.line > 0 else None
 
+def block_chain(frame):
+    """All enclosing blocks from innermost to outermost, paired with a collision-free cache key."""
+    blocks = []
+    block = frame.block()
+    while block:
+        blocks.append(block)
+        block = block.superblock
+    total = len(blocks)
+    return [(b, (b.start, b.end, b.is_global, b.is_static, total - 1 - i)) for i, b in enumerate(blocks)]
+
+def block_vars(block, key):
+    cached = block_vars_cache.get(key)
+    if cached is not None:
+        return cached
+    is_top = block.is_global or block.is_static
+    result = []
+    for sym in block:
+        if not sym.name or not (sym.is_variable or sym.is_argument) or HIDDEN.match(sym.name):
+            continue
+        # Static and global blocks include thousands of <bits/stdc++.h> symbols; keep only the learner's file.
+        if is_top and (not sym.symtab or sym.symtab.filename != SOURCE):
+            continue
+        result.append(sym)
+    block_vars_cache[key] = result
+    return result
+
+def is_const_scalar(sym):
+    try:
+        t = sym.type
+        if t != t.const():
+            return False
+        u = t.strip_typedefs()
+        return u.code in (gdb.TYPE_CODE_INT, gdb.TYPE_CODE_BOOL, gdb.TYPE_CODE_FLT, gdb.TYPE_CODE_ENUM)
+    except (gdb.error, RuntimeError):
+        return False
+
+def frame_info(frame):
+    pc = frame.pc()
+    cached = pc_loc_cache.get(pc)
+    if cached is not None:
+        return cached
+    sal = user_location(frame)
+    info = (sal, function_name(frame)) if sal else (None, None)
+    pc_loc_cache[pc] = info
+    return info
+
 def snapshot(frame, line):
     variables = {}
     # Coming back to a line (a loop's increment, or the next round of a one-line loop) means what
     # it declares has been declared; on the first arrival it has not.
     declared_after = line if frame.pc() in resumed else line - 1
-    block = frame.block()
-    while block:
-        for sym in block:
-            if not sym.name or sym.name in variables or not (sym.is_variable or sym.is_argument) or HIDDEN.match(sym.name):
+    for block, key in block_chain(frame):
+        is_top = block.is_global or block.is_static
+        for sym in block_vars(block, key):
+            if sym.name in variables:
                 continue
             try:
+                if is_top and (key, sym.name) in const_global_cache:
+                    variables[sym.name] = const_global_cache[(key, sym.name)]
                 # Locals whose declaration has not executed should not show random storage.
-                if sym.is_variable and not block.is_global and not block.is_static and sym.line > declared_after:
+                elif sym.is_variable and not is_top and sym.line > declared_after:
                     variables[sym.name] = None
                 else:
-                    variables[sym.name] = encode(frame.read_var(sym))
+                    val = encode(frame.read_var(sym))
+                    variables[sym.name] = val
+                    if is_top and is_const_scalar(sym):
+                        const_global_cache[(key, sym.name)] = val
             except (gdb.error, RuntimeError):
                 variables[sym.name] = '<unavailable>'
             if len(variables) >= 200:
                 return variables
-        block = block.superblock
     return variables
+
+def block_pointer_syms(block, key):
+    cached = block_ptrs_cache.get(key)
+    if cached is not None:
+        return cached
+    result = []
+    for sym in block:
+        if not sym.name or not sym.is_variable or HIDDEN.match(sym.name):
+            continue
+        t = sym.type.strip_typedefs()
+        elements = t.target().strip_typedefs() if t.code == gdb.TYPE_CODE_ARRAY else None
+        own_struct = t.code == gdb.TYPE_CODE_STRUCT and not str(t.unqualified()).startswith(LIBRARY_TYPES)
+        if t.code == gdb.TYPE_CODE_PTR or own_struct or (elements is not None and elements.code == gdb.TYPE_CODE_PTR):
+            result.append(sym)
+    block_ptrs_cache[key] = result
+    return result
 
 def note_frame_pointers(frame, line):
     # Locals of the calling frames keep their structures visible while a callee runs, e.g. the
     # whole tree during a recursive insert. Only pointers matter here, so skip everything else.
-    block = frame.block()
-    while block and not block.is_global and not block.is_static:
-        for sym in block:
-            if not sym.name or not sym.is_variable or sym.line >= line or HIDDEN.match(sym.name):
+    for block, key in block_chain(frame):
+        if block.is_global or block.is_static:
+            break
+        for sym in block_pointer_syms(block, key):
+            if sym.line >= line:
                 continue
-            t = sym.type.strip_typedefs()
-            elements = t.target().strip_typedefs() if t.code == gdb.TYPE_CODE_ARRAY else None
-            own_struct = t.code == gdb.TYPE_CODE_STRUCT and not str(t.unqualified()).startswith(LIBRARY_TYPES)
-            if t.code == gdb.TYPE_CODE_PTR or own_struct or (elements is not None and elements.code == gdb.TYPE_CODE_PTR):
-                try:
-                    encode(frame.read_var(sym))
-                except (gdb.error, RuntimeError):
-                    pass
-        block = block.superblock
+            try:
+                encode(frame.read_var(sym))
+            except (gdb.error, RuntimeError):
+                pass
 
 def read_node(pointer, address):
     target = pointer.type.strip_typedefs().target()
@@ -209,46 +289,73 @@ def follow_pointers():
             heap[hex(address)] = node
     return heap
 
+def block_param_syms(block, key):
+    cached = block_params_cache.get(key)
+    if cached is not None:
+        return cached
+    result = [sym for sym in block if sym.is_argument and sym.name]
+    block_params_cache[key] = result
+    return result
+
 def frame_parameters(frame):
     # Read each frame's own arguments. Never borrow the newest frame's locals
     # or call functions in the inferior to format them.
     params = {}
     try:
-        block = frame.block()
-        while block and not block.is_global and not block.is_static:
-            for sym in block:
-                if sym.is_argument and sym.name and sym.name not in params:
+        for block, key in block_chain(frame):
+            if block.is_global or block.is_static:
+                break
+            for sym in block_param_syms(block, key):
+                if sym.name not in params:
                     try:
                         params[sym.name] = encode(frame.read_var(sym))
                     except (gdb.error, RuntimeError):
                         params[sym.name] = '<unavailable>'
                     if len(params) >= 16:
                         return params
-            block = block.superblock
     except (gdb.error, RuntimeError):
         pass
     return params
 
+def read_stdout():
+    global stdout_size, stdout_text, stdout_bytes
+    try:
+        size = os.stat('program.stdout').st_size
+    except OSError:
+        return ''
+    if size == stdout_size:
+        return stdout_text
+    try:
+        if size < stdout_size or stdout_size < 0:
+            with open('program.stdout', 'rb') as stream:
+                stdout_bytes = stream.read(1024 * 1024)
+        elif len(stdout_bytes) < 1024 * 1024:
+            with open('program.stdout', 'rb') as stream:
+                stream.seek(len(stdout_bytes))
+                stdout_bytes += stream.read(1024 * 1024 - len(stdout_bytes))
+    except OSError:
+        return stdout_text
+    stdout_size = size
+    stdout_text = stdout_bytes.decode('utf-8', errors='replace')
+    return stdout_text
+
 def emit(frame, sal):
-    global previous, previous_heap
+    global previous, previous_heap, trace_bytes, trace_overflow
     pointers.clear()
     variables = snapshot(frame, sal.line)
     stack = []
     f = frame
     while f and len(stack) < 64:
-        loc = user_location(f)
+        loc, fname = frame_info(f)
         if loc:
-            stack.append({'func': function_name(f), 'line': loc.line,
+            stack.append({'func': fname, 'line': loc.line,
                           'params': frame_parameters(f)})
             if f != frame:
                 note_frame_pointers(f, loc.line)
         f = f.older()
     stack.reverse()
     heap = follow_pointers()
-    try:
-        out = open('program.stdout', 'rb').read(1024 * 1024).decode('utf-8', errors='replace')
-    except OSError:
-        out = ''
+    out = read_stdout()
     # A jump to the condition stops once on the jump and once on the condition, with nothing between.
     last = trace[-1] if trace else None
     at_check = frame.pc() in checks
@@ -267,8 +374,11 @@ def emit(frame, sal):
         previous_heap = heap
     trace.append(event)
     previous = variables
-    with open('debug.trace', 'a') as stream:
-        stream.write(json.dumps(event, ensure_ascii=True) + '\n')
+    serialized = json.dumps(event, ensure_ascii=True) + '\n'
+    trace_stream.write(serialized)
+    trace_bytes += len(serialized)
+    if trace_bytes > MAX_TRACE_BYTES:
+        trace_overflow = True
 
 def exited(event):
     global exit_code
@@ -347,6 +457,7 @@ try:
     # never needed. Loading them made GDB re-set every line breakpoint on each library load,
     # which was most of the tracing time on a small CPU share (3.3s of 3.8s at 0.1 CPU).
     for command in ('set pagination off', 'set confirm off', 'set print elements 100',
+                    'set print frame-arguments none', 'set print address off', 'set print symbol-filename off',
                     'set disable-randomization off', 'set auto-load local-gdbinit off',
                     'set auto-load safe-path /usr/share/gdb:/usr/lib', 'set startup-with-shell on',
                     'set auto-solib-add off'):
@@ -380,27 +491,37 @@ try:
             bp.silent = True
         except gdb.error:
             pass
+    trace_stream = open('debug.trace', 'w', buffering=1)
     gdb.execute('continue', to_string=True)
     while exit_code is None and not signal:
         frame = gdb.newest_frame()
-        sal = user_location(frame)
+        sal, _ = frame_info(frame)
         if sal:
             emit(frame, sal)
-            if len(trace) >= limit:
+            if len(trace) >= limit or trace_overflow:
                 break
+        if time.monotonic() >= soft_deadline:
+            timed_out = True
+            break
         gdb.execute('continue', to_string=True)
     if exit_code is not None and trace:
         # Process is gone: retain no invented final variables. Capture flushed output.
         terminal = {'step': len(trace), 'line': trace[-1]['line'], 'event': 'stdout',
                     'callStack': [], 'variables': {}, 'changed': [],
-                    'stdout': open('program.stdout', 'rb').read(1024 * 1024).decode('utf-8', errors='replace')}
-        with open('debug.trace', 'a') as stream:
-            stream.write(json.dumps(terminal) + '\n')
-    limited = exit_code is None and not signal and len(trace) >= limit
+                    'stdout': read_stdout()}
+        trace_stream.write(json.dumps(terminal) + '\n')
+    limited = exit_code is None and not signal and not timed_out and not trace_overflow and len(trace) >= limit
     result = {'exitCode': exit_code if exit_code is not None else 1,
-              'stepLimitExceeded': limited, 'runtimeError': ('Program stopped with ' + signal) if signal else None}
+              'stepLimitExceeded': limited, 'timeLimitExceeded': timed_out,
+              'runtimeError': ('Program stopped with ' + signal) if signal else None}
 except (gdb.error, RuntimeError) as error:
     result = {'exitCode': 1, 'runtimeError': 'GDB tracing failed: ' + str(error)}
+finally:
+    if trace_stream is not None:
+        try:
+            trace_stream.close()
+        except OSError:
+            pass
 with open('debug.result', 'w') as stream:
     json.dump(result, stream)
 try:

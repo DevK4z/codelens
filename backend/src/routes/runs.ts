@@ -6,10 +6,42 @@ import { instrument } from '../engine/instrumenter.js';
 import { createRunner, runnerKind } from '../runner/select.js';
 import { BusyError, createGate, isDirectLocal, LOCAL_RUNNER_PUBLIC_ERROR } from '../guard.js';
 import { ApiError, methodNotAllowed } from '../problem.js';
-import type { Run, RunStatus } from '../types.js';
+import type { Run, RunStatus, TraceEvent } from '../types.js';
 
 // Shared by every route that runs programs, so judging and single runs queue for the same slots.
 export const gate = createGate(Number(process.env.MAX_CONCURRENT_RUNS || 2), Number(process.env.MAX_QUEUED_RUNS || 8));
+// Native C++ runs do not need GDB's 20s stepping window; a shorter cap frees the single queue slot faster.
+const NATIVE_RUN_TIMEOUT_MS = Number(process.env.NATIVE_RUN_TIMEOUT_MS || process.env.JUDGE_TIMEOUT_MS || 5000);
+
+/** Explains why a run hit its time or step budget, pointing at the hottest repeated line when traced. */
+export function formatLimitError(status: 'time_limit_exceeded' | 'step_limit_exceeded', trace: TraceEvent[], mode: 'run' | 'visualize'): string {
+  const counts = new Map<number, number>();
+  let steps = 0;
+  for (const event of trace) {
+    if (event.event === 'line' && event.line > 0) {
+      steps++;
+      counts.set(event.line, (counts.get(event.line) ?? 0) + 1);
+    }
+  }
+  let hotLine = 0, hotCount = 0;
+  for (const [line, count] of counts) {
+    if (count > hotCount) { hotLine = line; hotCount = count; }
+  }
+  const hotHint = hotCount >= 20 ? `; dòng ${hotLine} lặp ${hotCount} lần` : '';
+  if (status === 'step_limit_exceeded') {
+    const countText = steps || trace.length;
+    return hotHint
+      ? `Chương trình vượt giới hạn số bước (${countText} bước${hotHint}) — có thể đang lặp vô hạn hoặc input quá lớn cho chế độ từng bước.`
+      : `Chương trình vượt giới hạn số bước (${countText} bước) — thử input nhỏ hơn hoặc chuyển sang “Chạy C++”.`;
+  }
+  if (mode === 'visualize' && (steps > 0 || trace.length > 0)) {
+    const countText = steps || trace.length;
+    return hotHint
+      ? `Chương trình vượt giới hạn thời gian (đã ghi ${countText} bước${hotHint}) — có thể đang lặp vô hạn hoặc input quá lớn cho chế độ từng bước.`
+      : `Chương trình vượt giới hạn thời gian (đã ghi ${countText} bước) — thử input nhỏ hơn hoặc chuyển sang “Chạy C++”.`;
+  }
+  return 'Chương trình vượt giới hạn thời gian. Kiểm tra vòng lặp vô hạn hoặc tối ưu độ phức tạp thuật toán.';
+}
 
 // Runs stay readable for a short while so GET /runs/{id} works; nothing is persisted and the source is not kept.
 const RUN_TTL_MS = 15 * 60_000;
@@ -73,6 +105,7 @@ export async function executeRun(req: Request): Promise<Run> {
   try {
     result = await gate(() => runner.run(source, stdin, {
       standard, captureTrace: mode === 'visualize', debugTrace: mode === 'visualize' && isolated,
+      ...(mode === 'run' ? { timeoutMs: NATIVE_RUN_TIMEOUT_MS } : {}),
     }));
   } catch (error: any) {
     if (error instanceof BusyError) throw new ApiError(503, 'runner_busy', error.message, { 'Retry-After': '5' });
@@ -88,8 +121,8 @@ export async function executeRun(req: Request): Promise<Run> {
   const status: RunStatus = result.timeLimitExceeded ? 'time_limit_exceeded'
     : result.stepLimitExceeded ? 'step_limit_exceeded'
     : result.exitCode !== 0 ? 'runtime_error' : 'succeeded';
-  const error = status === 'time_limit_exceeded' ? 'Chương trình vượt giới hạn thời gian.'
-    : status === 'step_limit_exceeded' ? 'Chương trình vượt giới hạn số bước.'
+  const error = status === 'time_limit_exceeded' || status === 'step_limit_exceeded'
+    ? formatLimitError(status, result.trace, mode)
     : status === 'runtime_error' ? result.stderr || `Process exited with code ${result.exitCode}` : null;
   return remember({
     ...base, status, durationMs: result.executionTimeMs, stdout: result.stdout, stderr: result.stderr,
