@@ -44,7 +44,10 @@ export { EXAM_SESSION_KEY };
 export const EXAM_HISTORY_KEY = 'codelens.exam-history.v1';
 export const EXAM_HISTORY_LIMIT = 30;
 
-/** So sánh đầu ra kiểu chấm thi: bỏ khoảng trắng cuối dòng và dòng trống cuối. */
+/**
+ * So sánh đầu ra kiểu chấm thi: bỏ khoảng trắng cuối dòng và dòng trống cuối.
+ * Phải giống normalizeOutput trong backend/src/routes/judge.ts.
+ */
 export function normalizeOutput(text: string): string {
   return text.replace(/\r\n?/g, '\n').split('\n').map(line => line.replace(/\s+$/, '')).join('\n').replace(/\n+$/, '');
 }

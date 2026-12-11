@@ -35,6 +35,7 @@ async function checkHealth(req: Request) {
 export function createApp() {
   const app = express();
   app.set('trust proxy', trustProxy());
+  app.use((_req, res, next) => { res.set('X-Content-Type-Options', 'nosniff'); next(); });
 
   // Origins contain scheme and host, but no path such as /codelens/.
   const origins = (process.env.CORS_ORIGINS || 'http://localhost:5173,https://devk4z.github.io')

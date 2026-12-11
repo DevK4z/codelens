@@ -40,7 +40,10 @@ const MAX_TIMEOUTS_IN_A_ROW = 3;
 
 const invalid = (detail: string) => new ApiError(422, 'invalid_judge', detail);
 
-/** Contest-style comparison: ignore trailing spaces on each line and trailing blank lines. */
+/**
+ * Contest-style comparison: ignore trailing spaces on each line and trailing blank lines.
+ * Keep in step with normalizeOutput in frontend/src/engine/examGrading.ts.
+ */
 export function normalizeOutput(text: string): string {
   return text.replace(/\r\n?/g, '\n').split('\n').map(line => line.replace(/\s+$/, '')).join('\n').replace(/\n+$/, '');
 }
