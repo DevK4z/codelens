@@ -92,10 +92,18 @@ function assertIsolated(result: Jailed) {
 // output, right after g++ and before the program runs, so the program cannot change what is stored.
 // The cache is root-only and each run gets its own copy.
 const BUILDS_DIR = join(tmpdir(), `codelens-builds-${process.pid}`);
-const MAX_BUILDS = 64;
+const MAX_BUILDS = 32;
 // Room for the base64 binary (run.sh emits at most 8 MiB, i.e. under 12 MiB encoded).
 const EMIT_ALLOWANCE = 12 * 1024 * 1024;
 const builds = new Map<string, string>();
+
+/** Cache key for a compiled binary; C++ separates debug (-O0 -g) from optimized (-O2) builds. */
+export function buildCacheKey(language: Language, standard: string, debugTrace: boolean, code: string): string {
+  const input = language === 'cpp'
+    ? `${standard}\0${debugTrace ? 'dbg' : 'opt'}\0${code}`
+    : `${language}\0${code}`;
+  return createHash('sha256').update(input).digest('hex');
+}
 
 async function storeBuild(key: string, binary: Buffer): Promise<string> {
   await mkdir(BUILDS_DIR, { recursive: true, mode: 0o700 });
@@ -171,8 +179,7 @@ export class SandboxRunner implements Runner {
     const outer = current.timeoutMs + 30000;
     let result: Jailed;
     if (hasReusableBuild(language)) {
-      // cpp keeps its original key so builds cached before other languages existed stay valid.
-      const buildKey = createHash('sha256').update(language === 'cpp' ? `${standard}\0${code}` : `${language}\0${code}`).digest('hex');
+      const buildKey = buildCacheKey(language, standard, request.debugTrace, code);
       let build = builds.get(buildKey);
       if (build && !(await lstat(build).catch(() => undefined))) { builds.delete(buildKey); build = undefined; }
       result = build

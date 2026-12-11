@@ -13,7 +13,7 @@ for line in text('debug.trace').splitlines():
         pass
 result = json.loads(text('debug.result') or '{}')
 overflow = any(Path(p).exists() and Path(p).stat().st_size > 1024 * 1024 for p in ('debug.trace', 'program.stdout', 'program.stderr'))
-timed_out = sys.argv[1] == '124'
+timed_out = sys.argv[1] == '124' or bool(result.get('timeLimitExceeded'))
 error = result.get('runtimeError')
 stderr = text('program.stderr')
 if overflow:
