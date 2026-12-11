@@ -5,6 +5,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Header } from './components/Header';
 import { ExerciseBankModal } from './components/ExerciseBankModal';
 import { ExerciseItem, EXERCISES } from './data/exercises';
+import { ExerciseStatement } from './components/ExerciseStatement';
 import { CodeEditor } from './components/CodeEditor';
 import { StdinInput } from './components/StdinInput';
 import { TraceSummary } from './components/TraceSummary';
@@ -52,6 +53,7 @@ function App() {
   const [isDemo, setIsDemo] = useState(false);
   const [stdout, setStdout] = useState('');
   const [selectedExercise, setSelectedExercise] = useState<ExerciseItem | null>(null);
+  const [showProblem, setShowProblem] = useState(true);
   const [showHints, setShowHints] = useState(false);
   const [tutorOpen, setTutorOpen] = useState(false);
   // Why a run stopped early, so the tutor can point at an endless loop.
@@ -158,7 +160,7 @@ function App() {
       }
       const ids = (bai ?? '').split(',').map(x => x.trim()).filter(Boolean);
       const exercise = EXERCISES.find(e => e.id === ids[0]);
-      if (exercise) { setSelectedExercise(exercise); setShowHints(false); return; }
+      if (exercise) { handleSelectExercise(exercise); return; }
       const spec = practiceSpec(ids);
       if (spec) { setExamDraft(spec); setIsExamOpen(true); }
     };
@@ -172,6 +174,7 @@ function App() {
   const handleSelectExercise = (ex: ExerciseItem) => {
     setSelectedExercise(ex);
     setShowHints(false);
+    setShowProblem(true);
   };
 
   const previewExercise = (ex: ExerciseItem) => {
@@ -396,16 +399,16 @@ function App() {
         <button onClick={returnToMain} className="px-3 py-2 rounded bg-[var(--accent)] text-white">Quay về code chính</button>
       </div>}
       {selectedExercise && (
-        <div className="p-3 max-h-[25vh] overflow-auto shrink-0 bg-blue-500/10 border-l-4 border-blue-500 text-sm flex flex-col gap-2">
+        <div className="p-3 max-h-[38vh] overflow-auto shrink-0 bg-blue-500/10 border-l-4 border-blue-500 text-sm flex flex-col gap-2">
           <div className="flex items-start justify-between gap-4">
-            <div className="flex-1 min-w-0">
-              <strong className="text-blue-400">[{selectedExercise.id}] {selectedExercise.title}</strong>
-              <p className="text-[var(--text-secondary)] mt-1 whitespace-pre-wrap">{selectedExercise.statement}</p>
-              {selectedExercise.constraints && <p className="text-xs text-[var(--text-secondary)] mt-1">Ràng buộc: {selectedExercise.constraints}</p>}
+            <strong className="text-blue-400 flex-1 min-w-0">[{selectedExercise.id}] {selectedExercise.title}</strong>
+            <div className="flex items-center gap-3 shrink-0">
+              <button onClick={() => setShowProblem(!showProblem)} aria-expanded={showProblem} className="text-[var(--accent)] hover:underline">{showProblem ? 'Thu gọn đề' : 'Mở đề'}</button>
+              <button onClick={() => setSelectedExercise(null)} className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]" aria-label="Ẩn đề bài">✕</button>
             </div>
-            <button onClick={() => setSelectedExercise(null)} className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] shrink-0" aria-label="Ẩn đề bài">✕</button>
           </div>
-          
+          {showProblem && <ExerciseStatement key={selectedExercise.id} exercise={selectedExercise} onUseInput={editInput} wide />}
+
           <div className="flex gap-3 mt-1">
             {selectedExercise.hints && selectedExercise.hints.length > 0 && (
               <button onClick={() => setShowHints(!showHints)} className="text-[var(--accent)] hover:underline flex items-center gap-1">
