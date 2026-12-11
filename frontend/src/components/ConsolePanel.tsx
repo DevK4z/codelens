@@ -9,9 +9,9 @@ export function ConsolePanel({ stdout, compilationError, runtimeError, sandboxWa
   const hasAnyContent = stdout || compilationError || runtimeError || sandboxWarning;
 
   return (
-    <div className="h-full w-full bg-[#1e1e1e] text-[#d4d4d4] p-4 overflow-auto font-mono text-sm leading-relaxed">
+    <div className="console-panel h-full w-full p-4 overflow-auto font-mono text-sm leading-relaxed">
       {sandboxWarning && (
-        <div className="text-yellow-400 mb-2 border-l-4 border-yellow-400 pl-2 py-1 bg-yellow-400 bg-opacity-10">
+        <div role="note" className="notice-amber mb-2 border-l-4 rounded px-3 py-2">
           ⚠️ {sandboxWarning}
         </div>
       )}
@@ -19,20 +19,20 @@ export function ConsolePanel({ stdout, compilationError, runtimeError, sandboxWa
         <div className="whitespace-pre-wrap mb-2">{stdout}</div>
       )}
       {compilationError && (
-        <div className="text-red-400 whitespace-pre-wrap mb-2">
+        <div className="console-error whitespace-pre-wrap mb-2">
           Lỗi biên dịch:
           {'\n'}{compilationError}
         </div>
       )}
       {runtimeError && (
-        <div className="text-red-400 whitespace-pre-wrap mb-2">
+        <div className="console-error whitespace-pre-wrap mb-2">
           Lỗi runtime:
           {'\n'}{runtimeError}
         </div>
       )}
       {!hasAnyContent && (
         <div className="whitespace-pre-wrap">
-          <span className="text-gray-500 italic">Không có dữ liệu đầu ra.</span>
+          <span className="text-[var(--text-secondary)] italic">Không có dữ liệu đầu ra.</span>
         </div>
       )}
     </div>

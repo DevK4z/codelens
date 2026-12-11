@@ -5,7 +5,7 @@ import { summarizeTrace } from '../engine/traceSummary';
 export function TraceSummary({ trace }: { trace: TraceEvent[] }) {
   const summary = useMemo(() => summarizeTrace(trace), [trace]);
   if (!trace.length) return null;
-  return <details className="px-3 py-2 text-xs border-b border-[var(--border)] bg-[var(--bg-panel)] shrink-0">
+  return <details className="trace-summary px-3 py-2 text-xs border-b border-[var(--border)] bg-[var(--bg-panel)] shrink-0">
     <summary className="cursor-pointer text-[var(--accent)]">Vì sao có {summary.total} bước?</summary>
     <div className="mt-2 max-h-28 overflow-auto text-[var(--text-secondary)] space-y-1">
       <p>{summary.sourceStops} điểm dừng trên {summary.uniqueLines} dòng code khác nhau; {summary.outputRecords} bản ghi đầu ra{summary.otherRecords > 0 ? `; ${summary.otherRecords} sự kiện khác` : ''}.</p>

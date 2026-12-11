@@ -20,7 +20,9 @@ export function CodeEditor({ code, onChange, theme, currentLine, executionStep, 
 
   useEffect(() => {
     if (monaco && decorationsCollectionRef.current) {
-      if (currentLine) {
+      // A trace can outlive an edit that shortened the code.
+      const lineCount = editorRef.current?.getModel()?.getLineCount() ?? 0;
+      if (currentLine && currentLine <= lineCount) {
         decorationsCollectionRef.current.set([{
           range: new monaco.Range(currentLine, 1, currentLine, 1),
           options: {
@@ -63,7 +65,10 @@ export function CodeEditor({ code, onChange, theme, currentLine, executionStep, 
             wordWrap: 'off',
             scrollBeyondLastLine: false,
             lineNumbers: 'on',
-            readOnly: false
+            readOnly: false,
+            // Monaco 0.55's EditContext input calls Range.setEnd with unchecked offsets and throws
+            // IndexSizeError; the classic textarea input has no such path.
+            editContext: false
           }}
           onMount={handleEditorDidMount}
         />
