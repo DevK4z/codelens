@@ -20,7 +20,7 @@ import { EXERCISE_SOLUTIONS } from './data/exerciseSolutions';
 import { SamplePreview, PreviewSample } from './components/SamplePreview';
 import { withHeap } from './engine/heap';
 import { compactTrace, dropDeletedNodes, hideUninitialized } from './engine/compact';
-import { readSavedRun, saveRun } from './utils/savedRun';
+import { readOpenExercise, readSavedRun, saveOpenExercise, saveRun, type RunDraft } from './utils/savedRun';
 import { analyzeTrace, frameLine, nextRunOf, runningCounts, stepOver } from './engine/traceFacts';
 import { detectStructures, isContainer } from './engine/structures';
 import { isSafeExamBrowser } from './engine/seb';
@@ -35,7 +35,14 @@ const TutorPanel = lazy(() => import('./components/TutorPanel').then(m => ({ def
 const loadDemoTraces = () => import('./data/demoTraces');
 
 function App() {
-  const [savedRun, setSavedRun] = useState(readSavedRun);
+  const [selectedExercise, setSelectedExercise] = useState<ExerciseItem | null>(() => {
+    const id = readOpenExercise();
+    return EXERCISES.find(e => e.id === id) ?? null;
+  });
+  // Bản lưu của bài đang mở (hoặc của code tự do khi không chọn bài nào).
+  const [savedRun, setSavedRun] = useState(() => readSavedRun(undefined, selectedExercise?.id));
+  // Code chưa ghi được vào trình duyệt, giữ tạm để đổi bài không làm mất.
+  const unsavedDrafts = useRef(new Map<string, RunDraft>());
   const [saveFailed, setSaveFailed] = useState(false);
   const [previewSample, setPreviewSample] = useState<PreviewSample | null>(null);
   const [sampleWorkspace, setSampleWorkspace] = useState<string | null>(null);
@@ -59,8 +66,7 @@ function App() {
   const [sandboxWarning, setSandboxWarning] = useState<string | undefined>();
   const [isDemo, setIsDemo] = useState(false);
   const [stdout, setStdout] = useState('');
-  const [selectedExercise, setSelectedExercise] = useState<ExerciseItem | null>(null);
-  const [showProblem, setShowProblem] = useState(true);
+  const [showProblem, setShowProblem] = useState(!savedRun);
   const [showHints, setShowHints] = useState(false);
   const [split, setSplit] = useStoredNumber('codelens.split', 45, 25, 75);
   const [explainChoice, setExplainChoice] = useStoredChoice('codelens.explain', 'open', ['open', 'closed']);
@@ -167,6 +173,8 @@ function App() {
 
   // Link sâu từ Lộ trình học: #bai=L7-02 (bài trong ngân hàng bài tập), #bai=P-L7-01[,P-L7-02] (đề luyện tập), #mau=binary-search (bài mẫu).
   // #thi mở phòng thi (trang bắt đầu trong tệp cấu hình Safe Exam Browser).
+  const selectExercise = useRef<(ex: ExerciseItem) => void>(() => {});
+  useEffect(() => { selectExercise.current = handleSelectExercise; }); // bộ nghe hash chỉ gắn một lần nên cần bản mới nhất
   useEffect(() => {
     const openFromHash = () => {
       const params = new URLSearchParams(window.location.hash.slice(1));
@@ -185,7 +193,7 @@ function App() {
       }
       const ids = (bai ?? '').split(',').map(x => x.trim()).filter(Boolean);
       const exercise = EXERCISES.find(e => e.id === ids[0]);
-      if (exercise) { handleSelectExercise(exercise); return; }
+      if (exercise) { selectExercise.current(exercise); return; }
       import('./data/exams').then(({ practiceSpec }) => {
         const spec = practiceSpec(ids);
         if (spec) { setExamDraft(spec); setIsExamOpen(true); }
@@ -201,10 +209,42 @@ function App() {
 
   const toggleTheme = () => setTheme(prev => prev === 'dark' ? 'light' : 'dark');
 
+  /** Cất code của bài đang mở rồi mở code riêng của bài kia (null: code tự do). */
+  const openWorkspace = (ex: ExerciseItem | null) => {
+    const blank = { code: SAMPLES[0].code, stdin: SAMPLES[0].stdin };
+    let failed = false;
+    // Trong vùng thử mẫu, code chính đã được lưu lúc vào; code mẫu thì bỏ.
+    if (!sampleWorkspace) {
+      const reference = savedRun ?? { ...blank, mode: executionMode, standard };
+      const edited = code !== reference.code || stdin !== reference.stdin || executionMode !== reference.mode || standard !== reference.standard;
+      if (edited) {
+        const draft = { code, stdin, mode: executionMode, standard };
+        failed = !saveRun(draft, undefined, selectedExercise?.id);
+        if (failed) unsavedDrafts.current.set(selectedExercise?.id ?? '', draft);
+      }
+      if (!failed) unsavedDrafts.current.delete(selectedExercise?.id ?? '');
+    }
+    const saved = readSavedRun(undefined, ex?.id);
+    const next = unsavedDrafts.current.get(ex?.id ?? '') ?? saved;
+    invalidateRun();
+    setSavedRun(saved); setSaveFailed(failed);
+    setCode(next?.code ?? blank.code); setStdin(next?.stdin ?? blank.stdin);
+    if (next) { setExecutionMode(next.mode); setStandard(next.standard); }
+    setVariableRoles({});
+    setTrace([]); setStdout(''); setIsDemo(false); setError(null);
+    setCompilationError(undefined); setRuntimeError(undefined); setSandboxWarning(undefined);
+    setRunLimits({ time: false, steps: false });
+    setSampleWorkspace(null); mainDraft.current = null; reset();
+    setSelectedExercise(ex); saveOpenExercise(ex?.id ?? null);
+    setMobilePane('code');
+    return !!next;
+  };
+
   const handleSelectExercise = (ex: ExerciseItem) => {
-    setSelectedExercise(ex);
+    const same = !sampleWorkspace && selectedExercise?.id === ex.id;
+    const hasCode = same ? !!savedRun : openWorkspace(ex);
     setShowHints(false);
-    setShowProblem(true);
+    setShowProblem(!hasCode); // đã từng làm thì hiện luôn code, đề bài ở thẻ bên cạnh
   };
 
   const previewExercise = (ex: ExerciseItem) => {
@@ -229,7 +269,7 @@ function App() {
   const handleSelectSample = (sample: PreviewSample): string | null => {
     if (!mainDraft.current) {
       const draft = { code, stdin, mode: executionMode, standard, roles: variableRoles, exercise: selectedExercise };
-      const saved = saveRun(draft);
+      const saved = saveRun(draft, undefined, selectedExercise?.id);
       if (!saved) return 'Không lưu được code chính trong trình duyệt nên chưa mở mẫu. Hãy sao chép mẫu hoặc sao lưu code chính trước.';
       mainDraft.current = draft;
       setSavedRun(saved); setSaveFailed(false);
@@ -273,8 +313,8 @@ function App() {
   const handleRun = async () => {
     // Save synchronously before any backend request; failed runs are preserved too.
     if (!sampleWorkspace) {
-      const saved = saveRun({ code, stdin, mode: executionMode, standard });
-      if (saved) setSavedRun(saved);
+      const saved = saveRun({ code, stdin, mode: executionMode, standard }, undefined, selectedExercise?.id);
+      if (saved) { setSavedRun(saved); unsavedDrafts.current.delete(selectedExercise?.id ?? ''); }
       setSaveFailed(!saved);
     }
     setNativeResult(null);
@@ -428,7 +468,7 @@ function App() {
     : saveFailed
     ? 'Không lưu được trong trình duyệt. Hãy sao chép code để giữ lại.'
     : savedRun && code === savedRun.code && stdin === savedRun.stdin && executionMode === savedRun.mode && standard === savedRun.standard
-    ? `Đã lưu code và input trên trình duyệt lúc ${new Date(savedRun.savedAt).toLocaleTimeString('vi-VN')}. Mở lại web sẽ khôi phục bản này.`
+    ? `Đã lưu code và input ${selectedExercise ? `của bài ${selectedExercise.id} ` : ''}trên trình duyệt lúc ${new Date(savedRun.savedAt).toLocaleTimeString('vi-VN')}. Mở lại ${selectedExercise ? 'bài này' : 'web'} sẽ khôi phục bản này.`
     : savedRun
     ? 'Thay đổi chưa lưu — nhấn Chạy để lưu bản mới.'
     : 'Code và input sẽ tự động lưu trên trình duyệt khi bạn nhấn Chạy.';
@@ -526,7 +566,7 @@ function App() {
           {selectedExercise && <div className="problem-pane" role="tabpanel" aria-label="Đề bài" hidden={!showProblem}>
             <div className="problem-head">
               <h2>[{selectedExercise.id}] {selectedExercise.title}</h2>
-              <button onClick={() => setSelectedExercise(null)} className="icon-button" aria-label="Ẩn đề bài" title="Bỏ chọn bài tập"><X size={16} /></button>
+              <button onClick={() => openWorkspace(null)} className="icon-button" aria-label="Ẩn đề bài" title="Bỏ chọn bài tập, quay về code tự do"><X size={16} /></button>
             </div>
             <ExerciseStatement key={selectedExercise.id} exercise={selectedExercise} onUseInput={value => { editInput(value); setShowProblem(false); }} />
             <div className="problem-actions">
