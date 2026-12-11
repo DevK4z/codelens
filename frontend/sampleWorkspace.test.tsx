@@ -26,6 +26,13 @@ const { SAVED_RUN_KEY } = await import('./src/utils/savedRun');
 const original = { version: 1, code: '// MY MAIN CODE\nint main(){return 7;}', stdin: 'my input', mode: 'run', standard: 'gnu++20', savedAt: 1 };
 function seed() { cleanup(); localStorage.clear(); localStorage.setItem(SAVED_RUN_KEY, JSON.stringify(original)); requests.length = 0; }
 const choose = (id: string) => fireEvent.change(screen.getByRole('combobox', { name: 'Chọn bài mẫu' }), { target: { value: id } });
+const editor = () => screen.getByLabelText('Test code editor') as HTMLTextAreaElement;
+const input = () => screen.getByPlaceholderText(/Nhập dữ liệu/) as HTMLTextAreaElement;
+const run = () => fireEvent.click(screen.getByRole('button', { name: 'Chạy', exact: true }));
+async function openExercise(index: number) {
+  fireEvent.click(screen.getByRole('button', { name: 'Ngân hàng bài tập' }));
+  fireEvent.click((await screen.findAllByRole('button', { name: 'Làm bài này', exact: true }, { timeout: 5000 }))[index]); // the bank loads on first use
+}
 
 test('preview, exercise browsing and closing never replace the main input or saved code', async () => {
   seed(); render(<App />);
@@ -33,8 +40,10 @@ test('preview, exercise browsing and closing never replace the main input or sav
   assert.match(screen.getByLabelText('Code mẫu chỉ đọc').textContent!, /factorial/);
   assert.equal((screen.getByPlaceholderText(/Nhập dữ liệu/) as HTMLTextAreaElement).value, 'my input');
   fireEvent.click(screen.getByRole('button', { name: 'Đóng xem trước' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Ngân hàng bài tập' }));
-  fireEvent.click((await screen.findAllByRole('button', { name: 'Làm bài này', exact: true }, { timeout: 5000 }))[0]); // the bank loads on first use
+  await openExercise(0);
+  // A new exercise starts blank; leaving it brings the main code back.
+  assert.doesNotMatch(editor().value, /MY MAIN CODE/);
+  fireEvent.click(screen.getByRole('button', { name: 'Ẩn đề bài' }));
   assert.equal(JSON.parse(localStorage.getItem(SAVED_RUN_KEY)!).code, original.code);
   fireEvent.click(screen.getByRole('button', { name: 'Chạy', exact: true }));
   await waitFor(() => assert.equal(requests.length, 1));
@@ -69,6 +78,56 @@ test('trying, editing input, running and switching samples preserves main; retur
   fireEvent.click(screen.getByRole('button', { name: 'Chạy', exact: true }));
   await waitFor(() => assert.equal(requests.length, 3)); assert.equal(requests[2].code, editedCode);
   cleanup();
+});
+
+test('each exercise reopens with the code last run for it, also after a reload', async () => {
+  seed(); render(<App />);
+  await openExercise(0);
+  fireEvent.change(editor(), { target: { value: '// CODE A' } });
+  fireEvent.change(input(), { target: { value: 'input A' } });
+  run(); await waitFor(() => assert.equal(requests.length, 1));
+  await openExercise(1);
+  assert.doesNotMatch(editor().value, /CODE A|MY MAIN/); assert.equal(input().value, '');
+  fireEvent.change(editor(), { target: { value: '// CODE B' } });
+  run(); await waitFor(() => assert.equal(requests.length, 2));
+  fireEvent.change(editor(), { target: { value: '// CODE B, edited but not run' } });
+  await openExercise(0);
+  assert.equal(editor().value, '// CODE A'); assert.equal(input().value, 'input A');
+  assert.equal(screen.getByRole('tab', { name: 'Code' }).getAttribute('aria-selected'), 'true');
+  assert.equal(screen.queryByText('ok'), null); // the other exercise's output is gone
+  await openExercise(1); // switching away must not lose the edit either
+  assert.equal(editor().value, '// CODE B, edited but not run');
+  cleanup(); render(<App />);
+  assert.equal(editor().value, '// CODE B, edited but not run');
+  // Opening an exercise from the sample workspace drops the sample, not the exercise's code.
+  choose('factorial'); fireEvent.click(screen.getByRole('button', { name: 'Thử mẫu riêng' }));
+  await openExercise(0);
+  assert.equal(editor().value, '// CODE A');
+  assert.equal(screen.queryByRole('button', { name: 'Quay về code chính' }), null);
+  // Deep links use the current code, not the code from when the page loaded.
+  fireEvent.change(editor(), { target: { value: '// CODE A2' } });
+  const { EXERCISES } = await import('./src/data/exercises');
+  window.location.hash = '#bai=' + EXERCISES[1].id;
+  await act(async () => { window.dispatchEvent(new dom.window.HashChangeEvent('hashchange')); });
+  await openExercise(0);
+  assert.equal(editor().value, '// CODE A2');
+  fireEvent.click(screen.getByRole('button', { name: 'Ẩn đề bài', hidden: true }));
+  assert.equal(editor().value, original.code); assert.equal(input().value, original.stdin);
+  cleanup();
+});
+
+test('switching exercises without browser storage still keeps the code for this visit', async () => {
+  seed(); render(<App />);
+  const savedSet = dom.window.Storage.prototype.setItem;
+  dom.window.Storage.prototype.setItem = () => { throw new Error('quota'); };
+  try {
+    await openExercise(0);
+    fireEvent.change(editor(), { target: { value: '// CODE A' } });
+    await openExercise(1);
+    assert.doesNotMatch(editor().value, /CODE A/);
+    await openExercise(0);
+    assert.equal(editor().value, '// CODE A');
+  } finally { dom.window.Storage.prototype.setItem = savedSet; cleanup(); }
 });
 
 test('storage failure blocks sample workspace instead of risking the main draft', async () => {
