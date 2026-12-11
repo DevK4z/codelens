@@ -6,7 +6,7 @@ const R = 19;
 export function GraphViz({ view }: { view: GraphView }) {
   const byId = new Map(view.nodes.map(n => [n.id, n]));
   const states = new Set(view.nodes.map(n => n.state));
-  return <section className="p-4 w-full min-w-0" aria-label={`Đồ thị ${view.name}`}>
+  return <section data-var={view.name} className="p-4 w-full min-w-0" aria-label={`Đồ thị ${view.name}`}>
     <div className="flex flex-wrap items-baseline gap-x-3 mb-1">
       <h3 className="text-base font-semibold">Đồ thị <span className="font-mono text-[var(--accent)]">{view.name}</span></h3>
       <span className="text-xs text-[var(--text-secondary)]">{view.nodes.length} đỉnh · {view.edges.length} cạnh</span>

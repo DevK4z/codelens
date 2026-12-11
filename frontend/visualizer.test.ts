@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SAMPLES } from './src/data/samples.ts';
 import { GDB_SAMPLES } from './src/data/samplesGdb.ts';
+import { DEMO_TRACES } from './src/data/demoTraces.ts';
 import { GDB_TRACES } from './src/data/gdbTraces.ts';
 import { withHeap, layoutHeap } from './src/engine/heap.ts';
 import { compactTrace } from './src/engine/compact.ts';
@@ -9,7 +10,7 @@ import { buildCallTree, callState, runningCall } from './src/engine/callTree.ts'
 import { recursiveReturns } from './src/engine/insight.ts';
 import { detectStructures, structureOf, usedLength } from './src/engine/structures.ts';
 import { layoutGraph } from './src/engine/graph.ts';
-import { analyzeTrace, cellMoves, inputLines, runningCounts } from './src/engine/traceFacts.ts';
+import { analyzeTrace, cellMoves, frameLine, frameVariables, inputLines, nextRunOf, runningCounts, stepOver } from './src/engine/traceFacts.ts';
 
 const gdb = 'GCC/GDB: trạng thái trước khi thực thi dòng này.';
 const at = (line: number, variables: Record<string, unknown>, callStack: any[] = [{ func: 'main', line }]) => ({ step: 0, line, event: 'line', detail: gdb, callStack, variables, changed: [], stdout: '' });
@@ -80,4 +81,28 @@ test('the two recorded GDB samples draw a list and a graph', () => {
   assert.equal(view.nodes.find(n => n.id === 2)!.state, 'current');
   assert.equal(view.nodes.find(n => n.id === 5)!.state, 'looking');
   assert.equal(view.edges.filter(e => e.active).length, 1);
+});
+
+test('step over passes a whole call, or a whole loop', () => {
+  assert.equal(stepOver(fibTrace, 0, FIB), 10, 'over fib(2)');
+  assert.equal(stepOver(fibTrace, 2, FIB), 9, 'over both inner calls');
+  const code = 'int main() {\n  int s = 0;\n  for (int i = 0; i < 2; i++) {\n    s += i;\n  }\n  return 0;\n}';
+  const loop = [2, 3, 4, 3, 4, 3, 6].map(line => at(line, {}));
+  assert.equal(stepOver(loop, 1, code), 6);
+  assert.equal(stepOver(loop, 0, code), 1);
+  assert.equal(stepOver(loop, 6, code), 6, 'stays on the last step');
+  assert.equal(nextRunOf(loop, 2, 4), 4);
+  assert.equal(nextRunOf(loop, 4, 4), undefined);
+});
+
+test('a waiting call keeps the variables it had when it paused', () => {
+  assert.deepEqual(frameVariables(fibTrace, 6, 1), { n: 2 });
+  assert.deepEqual(frameVariables(fibTrace, 6, 2), { n: 0 });
+  assert.equal(frameVariables(fibTrace, 10, 1), undefined);
+});
+
+test('each waiting call points at the line that made its call, also in recorded samples', () => {
+  const { code } = SAMPLES.find(s => s.id === 'factorial')!, trace = DEMO_TRACES.factorial.trace!;
+  assert.deepEqual([0, 1, 2].map(i => frameLine(trace, 10, i, code)), [14, 8, 8]);
+  assert.equal(frameLine(fibTrace, 6, 0, FIB), 8);
 });

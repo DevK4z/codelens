@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Maximize2, Minimize2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { Maximize2, Minimize2, Minus, Plus, Scan } from 'lucide-react';
 import { TraceEvent, VariableRoleMap } from '../engine/types';
 import { indexable, lineFocus } from '../engine/lineFocus';
 import { ArrayViz } from './visualizations/ArrayViz';
@@ -28,12 +28,59 @@ interface VisualizationPanelProps {
   trace?: TraceEvent[];
   step?: number;
   facts?: StepFacts[];
+  /** Variable pointed at in the code or here; marked in both. */
+  hoverName?: string;
+  onHoverName?: (name: string | undefined) => void;
 }
 
 const NO_TRACE: TraceEvent[] = [];
+const ZOOMS = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2, 2.5];
+const nearestScroller = (from: Element | null, axis: 'x' | 'y') => {
+  for (let el = from; el; el = el.parentElement) {
+    const style = getComputedStyle(el);
+    if (/auto|scroll/.test(axis === 'x' ? style.overflowX : style.overflowY) && (axis === 'x' ? el.scrollWidth > el.clientWidth + 1 : el.scrollHeight > el.clientHeight + 1)) return el;
+  }
+  return null;
+};
 const isMatrix = (value: unknown) => Array.isArray(value) && value.length > 0 && value.every(Array.isArray);
 
-export function VisualizationPanel({ event, variableRoles, isDemo, prevEvent, nextEvent, code = '', focusMode, onToggleFocus, trace = NO_TRACE, step = 0, facts }: VisualizationPanelProps) {
+export function VisualizationPanel({ event, variableRoles, isDemo, prevEvent, nextEvent, code = '', focusMode, onToggleFocus, trace = NO_TRACE, step = 0, facts, hoverName, onHoverName }: VisualizationPanelProps) {
+  const [zoom, setZoom] = useState(1);
+  const canvas = useRef<HTMLDivElement>(null);
+  const zoomBy = (direction: 1 | -1) => setZoom(z => direction > 0 ? ZOOMS.find(x => x > z + 0.01) ?? z : [...ZOOMS].reverse().find(x => x < z - 0.01) ?? z);
+  const resetView = () => {
+    setZoom(1);
+    canvas.current?.scrollTo?.(0, 0);
+    canvas.current?.querySelectorAll('.overflow-x-auto, .overflow-auto').forEach(el => { el.scrollLeft = 0; el.scrollTop = 0; });
+  };
+  useEffect(() => {
+    const el = canvas.current;
+    const wheel = (e: WheelEvent) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoomBy(e.deltaY < 0 ? 1 : -1); } };
+    el?.addEventListener('wheel', wheel, { passive: false });
+    return () => el?.removeEventListener('wheel', wheel);
+  }, []);
+  // Drag with the mouse to move around; touch already scrolls.
+  const startPan = (down: ReactPointerEvent) => {
+    const target = down.target as Element;
+    if (down.pointerType !== 'mouse' || down.button !== 0 || target.closest('button,select,input,a,label,summary')) return;
+    const sideways = nearestScroller(target, 'x'), upright = nearestScroller(target, 'y');
+    if (!sideways && !upright) return;
+    let { clientX, clientY } = down;
+    down.preventDefault(); // no text selection while dragging
+    const move = (e: PointerEvent) => {
+      if (sideways) sideways.scrollLeft -= e.clientX - clientX;
+      if (upright) upright.scrollTop -= e.clientY - clientY;
+      ({ clientX, clientY } = e);
+    };
+    const stop = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', stop); window.removeEventListener('pointercancel', stop); };
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', stop); window.addEventListener('pointercancel', stop);
+  };
+  // Mark what is drawn for the variable being pointed at (after every render, which may redraw it).
+  useEffect(() => {
+    const root = canvas.current;
+    root?.querySelectorAll('.var-hover').forEach(el => el.classList.remove('var-hover'));
+    if (hoverName && /^\w+$/.test(hoverName)) root?.querySelectorAll(`[data-var~="${hoverName}"]`).forEach(el => el.classList.add('var-hover'));
+  });
   const [selectedArray, setSelectedArray] = useState('');
   const focus = event ? lineFocus(event, nextEvent, code) : undefined;
   const detected = useMemo(() => detectStructures(code), [code]);
@@ -61,14 +108,20 @@ export function VisualizationPanel({ event, variableRoles, isDemo, prevEvent, ne
     <div className="h-full w-full panel rounded-none border-none border-l border-b border-[var(--border)] flex flex-col relative bg-[var(--bg-panel)] overflow-hidden">
       <div className="p-2 border-b border-[var(--border)] flex justify-between items-center bg-[var(--bg-secondary)]">
         <h2 className="font-semibold text-sm">Trực quan hóa</h2>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {event && <div className="view-toggle" role="group" aria-label="Thu phóng">
+            <button onClick={() => zoomBy(-1)} disabled={zoom <= ZOOMS[0]} title="Thu nhỏ (Ctrl + lăn chuột)" aria-label="Thu nhỏ"><Minus size={14} /></button>
+            <button onClick={resetView} title="Về cỡ 100% và đầu khung. Kéo chuột trong khung để di chuyển." aria-label="Đặt lại khung nhìn"><Scan size={14} className="inline mr-1" />{Math.round(zoom * 100)}%</button>
+            <button onClick={() => zoomBy(1)} disabled={zoom >= ZOOMS[ZOOMS.length - 1]} title="Phóng to (Ctrl + lăn chuột)" aria-label="Phóng to"><Plus size={14} /></button>
+          </div>}
           {isDemo && <span className="notice-amber text-[10px] px-2 py-1 rounded font-bold uppercase">Bản ghi bài mẫu</span>}
           {onToggleFocus && <button className="viz-tool" aria-pressed={!!focusMode} onClick={onToggleFocus} title={focusMode ? 'Thoát toàn màn hình (Esc)' : 'Phóng to khung trực quan hóa'}>
             {focusMode ? <Minimize2 size={15} /> : <Maximize2 size={15} />}<span>{focusMode ? 'Thoát' : 'Toàn màn hình'}</span>
           </button>}
         </div>
       </div>
-      <div className="flex-1 min-h-0 overflow-auto bg-[var(--bg-primary)]">
+      <div ref={canvas} className={`viz-canvas flex-1 min-h-0 overflow-auto bg-[var(--bg-primary)] ${event ? 'cursor-grab active:cursor-grabbing' : ''}`} onPointerDown={startPan}
+        onMouseOver={e => onHoverName?.((e.target as Element).closest('[data-var]')?.getAttribute('data-var')?.split(' ')[0])} onMouseLeave={() => onHoverName?.(undefined)}>
         {!event ? (
           <div className="empty-workspace visualization-empty">
             <div className="array-preview" aria-hidden="true">{[4, 1, 7, 3, 5].map((n, i) => <span key={i} style={{height: `${28+n*8}px`}}>{n}</span>)}</div>
@@ -85,7 +138,7 @@ export function VisualizationPanel({ event, variableRoles, isDemo, prevEvent, ne
             <p className="text-sm text-[var(--text-secondary)] mt-3">Bước này ghi nhận đầu ra cuối bản ghi, không phải một dòng code đang chạy. Nhấn “Bước trước” để xem trạng thái biến cuối cùng đã quan sát.</p>
           </div>
         ) : (
-          <div className="flex flex-col min-h-full">
+          <div className="flex flex-col min-h-full" style={{ zoom }}>
             <StepStatePanel event={event} previous={prevEvent} code={code} />
             {heapView && <div className="border-b border-[var(--border)]"><HeapViz view={heapView} /></div>}
             {graph && <div className="border-b border-[var(--border)]"><GraphViz view={graph} /></div>}

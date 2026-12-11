@@ -40,7 +40,7 @@ export function MatrixViz({ event, prevEvent, name, code = '', focus }: { event:
     return `M${a.x + (b.x - a.x) * s},${a.y + (b.y - a.y) * s} L${b.x - (b.x - a.x) * e},${b.y - (b.y - a.y) * e}`;
   });
 
-  return <div className="p-4 w-full min-w-0">
+  return <div data-var={name} className="p-4 w-full min-w-0">
     <div className="flex flex-wrap items-baseline gap-x-3 mb-2">
       <h3 className="text-base font-semibold">Bảng 2 chiều <span className="font-mono text-[var(--accent)]">{name}</span></h3>
       <span className="text-xs text-[var(--text-secondary)] font-mono">{grid.length} hàng × {cols} cột{grid.length > MAX || cols >= MAX ? ` (hiển thị tối đa ${MAX})` : ''}</span>
@@ -53,7 +53,7 @@ export function MatrixViz({ event, prevEvent, name, code = '', focus }: { event:
         {Array.from({ length: cols }, (_, c) => {
           const here = colVars.filter(n => vars[n] === c);
           return <div key={c} className="absolute flex flex-col items-center justify-end text-[var(--text-secondary)]" style={{ left: LEFT + c * (W + GAP), top: 0, width: W, height: TOP - 4 }}>
-            {here.length > 0 && <div className="font-bold leading-tight text-center" style={{ color: COL }}>{here.join(',')}<br />▼</div>}
+            {here.length > 0 && <div data-var={here.join(' ')} className="font-bold leading-tight text-center" style={{ color: COL }}>{here.join(',')}<br />▼</div>}
             {c}
           </div>;
         })}
@@ -61,7 +61,7 @@ export function MatrixViz({ event, prevEvent, name, code = '', focus }: { event:
           const here = rowVars.filter(n => vars[n] === r);
           return <div key={r}>
             <div className="absolute flex items-center justify-end pr-1.5 text-[var(--text-secondary)] whitespace-nowrap" style={{ left: 0, top: TOP + r * (ROW_H + GAP), width: LEFT, height: ROW_H }}>
-              {here.length > 0 && <span className="font-bold mr-1" style={{ color: ROW }}>{here.join(',')} ▶</span>}{r}
+              {here.length > 0 && <span data-var={here.join(' ')} className="font-bold mr-1" style={{ color: ROW }}>{here.join(',')} ▶</span>}{r}
             </div>
             {Array.from({ length: cols }, (_, c) => {
               const mark = markAt(r, c), old = oldAt(r, c);

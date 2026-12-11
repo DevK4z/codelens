@@ -73,7 +73,7 @@ export function ContainerViz({ name, structure, event, prevEvent }: { name: stri
   </div>;
 
   const note = kind === 'stack' ? 'vào sau ra trước' : kind === 'queue' ? 'vào trước ra trước' : kind === 'priority-queue' ? `${structure.smallest ? 'nhỏ' : 'lớn'} nhất ra trước` : kind === 'set' ? 'không trùng' : kind === 'deque' ? 'thêm và lấy ở cả hai đầu' : 'khóa → giá trị';
-  return <section className="p-4 min-w-0" aria-label={`${STRUCTURE_LABEL[kind]} ${name}`}>
+  return <section data-var={name} className="p-4 min-w-0" aria-label={`${STRUCTURE_LABEL[kind]} ${name}`}>
     <div className="flex flex-wrap items-baseline gap-x-3 mb-2">
       <h3 className="text-base font-semibold">{STRUCTURE_LABEL[kind]} <span className="font-mono text-[var(--accent)]">{name}</span></h3>
       <span className="text-xs text-[var(--text-secondary)]">{size} phần tử · {note}{size > MAX ? ` · hiển thị ${MAX}` : ''}</span>

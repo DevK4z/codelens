@@ -118,7 +118,7 @@ export function ArrayViz({ event, variableRoles, prevEvent, arrayName, code = ''
   const high = Math.max(0, ...numbers), low = Math.min(0, ...numbers), scale = (CHART - 24) / (high - low || 1), zero = -low * scale;
 
   return (
-    <div className="p-4 flex flex-col items-start w-full min-w-0">
+    <div data-var={name} className="p-4 flex flex-col items-start w-full min-w-0">
       {event.compareInfo && (
         <div className="mb-3 px-3 py-1.5 rounded-full text-xs font-mono border border-yellow-500/40 bg-yellow-500/10 text-yellow-600 dark:text-yellow-400 flex flex-wrap items-center gap-2">
           <span className="font-bold">So sánh:</span>
@@ -194,6 +194,8 @@ export function ArrayViz({ event, variableRoles, prevEvent, arrayName, code = ''
               const old = changed.has(i) ? previous?.[i] : undefined;
               const color = mark ? (mark.kind === 'write' ? WRITE : READ) : changed.has(i) ? CHANGED : undefined;
               const swapped = arcs.some(a => a.kind === 'swap' && (a.from === i || a.to === i));
+              // Index variables naming this cell, so hovering them in the code marks it.
+              const heldBy = placed.filter(p => p.index === i).map(p => p.name).join(' ') || undefined;
               const source = moves.get(i);
               // Two values trading places pass over and under each other.
               const motion = source === undefined ? undefined : { '--dx': `${x(source) - x(i)}px`, '--lift': bars ? '0px' : swap && source > i ? '14px' : '-20px' } as CSSProperties;
@@ -202,7 +204,7 @@ export function ArrayViz({ event, variableRoles, prevEvent, arrayName, code = ''
               const paint = { borderColor: swapped ? SWAP : color ?? 'var(--border)', background: color ? `color-mix(in srgb, ${swapped ? SWAP : color} ${bars ? 45 : 16}%, var(--bg-panel))` : range && inRange(i) ? 'color-mix(in srgb, var(--accent) 7%, var(--bg-panel))' : 'var(--bg-panel)' };
               if (bars) {
                 const n = typeof value === 'number' ? value : 0, h = Math.max(3, Math.abs(n) * scale);
-                return <div key={i} className="shrink-0 flex flex-col items-center" style={{ width: CELL }}>
+                return <div key={i} data-var={heldBy} className="shrink-0 flex flex-col items-center rounded-xl" style={{ width: CELL }}>
                   <div className={`relative w-full ${inRange(i) ? '' : 'opacity-35'}`} style={{ height: CHART }} title={value === null ? 'Chưa có giá trị xác định' : formatObserved(value)}>
                     {oldLabel}
                     <div key={moving ? event.step : 'still'} className={`absolute inset-x-0 ${moving}`} style={{ bottom: n >= 0 ? zero : zero - h, height: h, ...motion }}>
@@ -213,7 +215,7 @@ export function ArrayViz({ event, variableRoles, prevEvent, arrayName, code = ''
                   <span className="text-[11px] font-mono text-[var(--text-secondary)] mt-1">{i}</span>
                 </div>;
               }
-              return <div key={i} className="shrink-0 flex flex-col items-center" style={{ width: CELL }}>
+              return <div key={i} data-var={heldBy} className="shrink-0 flex flex-col items-center rounded-xl" style={{ width: CELL }}>
                 <div key={moving ? event.step : 'still'} title={value === null ? 'Chưa có giá trị xác định' : formatObserved(value)}
                   className={`${moving} relative w-full flex items-center justify-center rounded-xl border-2 font-mono text-sm font-semibold transition-all duration-300 ${inRange(i) ? '' : 'opacity-35'}`}
                   style={{ height: CELL, ...paint, ...motion }}>
@@ -229,7 +231,7 @@ export function ArrayViz({ event, variableRoles, prevEvent, arrayName, code = ''
           {/* Index variables point up at the cell they hold; they glide as the value changes. */}
           {rows.length > 0 && <div className="relative mt-1" style={{ height: depth * POINTER_ROW }}>
             {rows.map(p => (
-              <div key={p.name} className="absolute flex flex-col items-center transition-[left] duration-300 ease-out"
+              <div key={p.name} data-var={p.name} className="absolute flex flex-col items-center transition-[left] duration-300 ease-out"
                 style={{ left: x(p.index) - 40, width: 80, top: p.level * POINTER_ROW, color: p.color }}>
                 <svg width="12" height="10" viewBox="0 0 12 10" aria-hidden="true"><path d="M6,0 L12,10 L0,10 z" fill={p.color} /></svg>
                 <span className="text-[11px] font-mono font-bold whitespace-nowrap leading-tight">{p.name} = {p.index}</span>

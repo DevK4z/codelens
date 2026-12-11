@@ -127,3 +127,43 @@ export function cellMoves(event: TraceEvent, prev: TraceEvent | null | undefined
   }
   return moves;
 }
+
+/** Where "step over" lands: past the call this line makes, or past the whole loop it starts. */
+export function stepOver(trace: TraceEvent[], step: number, code: string): number {
+  const last = trace.length - 1, depth = trace[step]?.callStack.length ?? 0;
+  if (step >= last) return Math.max(0, last);
+  const line = trace[step].line;
+  const loop = /^(?:\}\s*)?(?:for|while)\s*\(/.test(stripComment(code.split(/\r?\n/)[line - 1] ?? '').trim()) ? controlledRange(code, line) : undefined;
+  for (let i = step + 1; i <= last; i++) {
+    const at = trace[i];
+    if (at.callStack.length > depth) continue;
+    if (loop && at.callStack.length === depth && at.line >= line && at.line <= loop.end) continue;
+    return i;
+  }
+  return last;
+}
+
+/** Next step at which `line` runs. */
+export const nextRunOf = (trace: TraceEvent[], step: number, line: number): number | undefined => {
+  const i = trace.findIndex((event, k) => k > step && event.line === line && event.callStack.length > 0);
+  return i < 0 ? undefined : i;
+};
+
+/** The variables of a call waiting lower in the stack, as they were when it last ran. */
+export function frameVariables(trace: TraceEvent[], step: number, index: number): Record<string, unknown> | undefined {
+  for (let i = step; i >= 0 && trace[i].callStack.length > index; i--) if (trace[i].callStack.length === index + 1) return trace[i].variables;
+  return undefined;
+}
+
+/** The line a call in the stack stands at. Recorded samples give only where its function starts. */
+export function frameLine(trace: TraceEvent[], step: number, index: number, code: string): number | undefined {
+  const event = trace[step], frame = event?.callStack[index], callee = event?.callStack[index + 1]?.func;
+  if (!frame) return undefined;
+  if (!callee) return event.line;
+  if (event.detail?.startsWith('GCC/GDB:')) return frame.line;
+  let from = frame.line;
+  for (let i = step; i >= 0 && trace[i].callStack.length > index; i--) if (trace[i].callStack.length === index + 1) { from = trace[i].line; break; }
+  const lines = code.split(/\r?\n/);
+  for (let n = from; n <= lines.length; n++) if (new RegExp(`\\b${callee.replace(/\W/g, '')}\\s*\\(`).test(stripComment(lines[n - 1])) && !(n === frame.line && n !== from)) return n;
+  return from;
+}
