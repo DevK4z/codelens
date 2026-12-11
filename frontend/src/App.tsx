@@ -1,13 +1,13 @@
 import { Play, Loader2, Terminal, Sparkles, Code2, FlaskConical } from 'lucide-react';
 import { SampleSelector } from './components/SampleSelector';
-import { lazy, useState, useEffect, useRef, type CSSProperties } from 'react';
+import { lazy, useCallback, useMemo, useState, useEffect, useRef, type CSSProperties } from 'react';
 import { Header } from './components/Header';
 import { ExerciseItem, EXERCISES } from './data/exercises';
 import { ExerciseStatement } from './components/ExerciseStatement';
 import { CodeEditor } from './components/CodeEditor';
 import { StdinInput } from './components/StdinInput';
 import { TraceSummary } from './components/TraceSummary';
-import { Splitter, useStoredNumber } from './components/Splitter';
+import { Splitter, useStoredChoice, useStoredNumber } from './components/Splitter';
 import { ControlBar } from './components/ControlBar';
 import { VisualizationPanel } from './components/VisualizationPanel';
 import { BottomTabs } from './components/BottomTabs';
@@ -18,8 +18,11 @@ import { TraceEvent, VariableRoleMap, ThemeMode } from './engine/types';
 import { SAMPLES } from './data/samples';
 import { EXERCISE_SOLUTIONS } from './data/exerciseSolutions';
 import { SamplePreview, PreviewSample } from './components/SamplePreview';
+import { withHeap } from './engine/heap';
 import { compactTrace, dropDeletedNodes, hideUninitialized } from './engine/compact';
 import { readSavedRun, saveRun } from './utils/savedRun';
+import { analyzeTrace, frameLine, nextRunOf, runningCounts, stepOver } from './engine/traceFacts';
+import { detectStructures, isContainer } from './engine/structures';
 import { isSafeExamBrowser } from './engine/seb';
 import { LazyBoundary } from './components/LazyBoundary';
 import { hasOpenExam } from './engine/examSession';
@@ -87,10 +90,20 @@ function App() {
 
   const isStale = trace.length > 0 && (code !== traceCode || stdin !== traceStdin);
 
+  const facts = useMemo(() => analyzeTrace(trace, traceCode), [trace, traceCode]);
+  const readsInput = facts.some(f => f.input);
+  const [skipInputChoice, setSkipInput] = useStoredChoice('codelens.skipInput', 'no', ['yes', 'no']);
+  const skipInput = skipInputChoice === 'yes';
+  const skipStep = useCallback((i: number) => skipInput && !!facts[i]?.input, [skipInput, facts]);
+  // Variable under the mouse in the code or the canvas, and the call picked in the Call Stack tab.
+  const [hoverName, setHoverName] = useState<string | undefined>();
+  const [frame, setFrame] = useState<number | null>(null);
+  const [runNotice, setRunNotice] = useState('');
+
   const {
     currentStep, currentEvent, isPlaying, speed, totalSteps,
     next, prev, reset, goToStep, togglePlay, setSpeed, setIsPlaying
-  } = useTracePlayer(trace);
+  } = useTracePlayer(trace, skipStep);
 
   // Stop playing if code becomes stale
   useEffect(() => {
@@ -241,9 +254,10 @@ function App() {
     const runId = runIdRef.current;
     loadDemoTraces().then(({ getFallbackDemoTrace }) => {
       const fallback = getFallbackDemoTrace(sample.code, sample.stdin);
+      const gdb = !!fallback?.trace?.[0]?.detail?.startsWith('GCC/GDB:');
       // Người học có thể đã sửa code, chạy hoặc rời mẫu trong lúc tải.
       if (!fallback?.trace || runId !== runIdRef.current) return;
-      setTrace(fallback.trace as TraceEvent[]);
+      setTrace(gdb ? dropDeletedNodes(hideUninitialized(compactTrace(withHeap(fallback.trace), sample.code), sample.code), sample.code) : fallback.trace);
       setIsDemo(true);
       setSandboxWarning('Bản ghi bài mẫu: đúng với code và input gốc. Nhấn Chạy để thực thi trên backend.');
       reset();
@@ -316,11 +330,12 @@ function App() {
       if (response.trace.length > 0) {
         const lastVars = [...response.trace].reverse().find(event => Object.keys(event.variables).length > 0)?.variables || {};
         const autoRoles: Record<string, string> = {};
+        const kinds = detectStructures(code);
         let hasArray = false;
 
         for (const [key, val] of Object.entries(lastVars)) {
           if (Array.isArray(val)) {
-            if (!hasArray) {
+            if (!hasArray && !isContainer(kinds[key]?.kind)) {
               autoRoles[key] = 'array'; // Only assign one main array
               hasArray = true;
             }
@@ -328,7 +343,7 @@ function App() {
             const lower = key.toLowerCase();
             if (lower === 'left' || lower === 'l' || lower === 'start') autoRoles[key] = 'left-pointer';
             else if (lower === 'right' || lower === 'r' || lower === 'end') autoRoles[key] = 'right-pointer';
-            else if (lower === 'mid' || lower === 'm') autoRoles[key] = 'mid-pointer';
+            else if (lower === 'mid' || (lower === 'm' && ('l' in lastVars || 'left' in lastVars))) autoRoles[key] = 'mid-pointer';
             else if (lower.includes('target') || lower === 'key' || lower === 'x') autoRoles[key] = 'target';
             else if (lower.includes('res') || lower === 'ans') autoRoles[key] = 'result';
           }
@@ -365,6 +380,39 @@ function App() {
     invalidateRun(); setExecutionMode(mode); setTrace([]); setStdout(''); setIsDemo(false);
   };
 
+  const playable = executionMode === 'visualize' && trace.length > 0 && !isStale;
+  useEffect(() => { setFrame(null); setRunNotice(''); }, [currentStep, trace]);
+  const doStepOver = () => { setIsPlaying(false); goToStep(stepOver(trace, currentStep, traceCode)); };
+  const runToLine = (line: number) => {
+    const target = nextRunOf(trace, currentStep, line);
+    setIsPlaying(false);
+    if (target !== undefined) goToStep(target);
+    else setRunNotice(trace.some(e => e.line === line && e.callStack.length) ? `Dòng ${line} không chạy thêm lần nào sau bước này.` : `Dòng ${line} không được chạy trong bản ghi này.`);
+  };
+  const shortcutKey = useRef<(e: KeyboardEvent) => void>(() => {});
+  shortcutKey.current = e => {
+    const target = e.target as HTMLElement | null;
+    if (!playable || isExamOpen || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+    const slider = target instanceof HTMLInputElement && target.type === 'range'; // moves by its own arrow keys
+    if (slider ? e.key.startsWith('Arrow') : target?.closest?.('input, textarea, select, [contenteditable=true], .monaco-editor, [role=separator]')) return;
+    if (document.querySelector('dialog[open]')) return;
+    // Space presses the focused button; elsewhere it plays.
+    if (e.key === ' ' && target?.closest?.('button, summary, a')) return;
+    const key = e.key.toLowerCase();
+    if (key === ' ') { if (currentStep < totalSteps - 1 || isPlaying) togglePlay(); }
+    else if (key === 'arrowright') next();
+    else if (key === 'arrowleft') prev();
+    else if (key === 'r') reset();
+    else if (key === 'o') doStepOver();
+    else return;
+    e.preventDefault();
+  };
+  useEffect(() => {
+    const listen = (e: KeyboardEvent) => shortcutKey.current(e);
+    window.addEventListener('keydown', listen);
+    return () => window.removeEventListener('keydown', listen);
+  }, []);
+
   const focusMode = vizFocus && executionMode === 'visualize';
   useEffect(() => {
     if (!focusMode) return;
@@ -383,6 +431,7 @@ function App() {
     ? 'Thay đổi chưa lưu — nhấn Chạy để lưu bản mới.'
     : 'Code và input sẽ tự động lưu trên trình duyệt khi bạn nhấn Chạy.';
 
+  const counts = useMemo(() => runningCounts(trace, facts), [trace, facts]);
   const prevEvent = currentStep > 0 ? trace[currentStep - 1] : null;
 
   return (
@@ -502,6 +551,10 @@ function App() {
               executionStep={currentStep}
               currentLine={isStale || (currentEvent?.event === 'stdout' && currentEvent.callStack.length === 0) ? undefined : currentEvent?.line}
               error={compilationError}
+              frameLine={playable && frame !== null ? frameLine(trace, currentStep, frame, traceCode) : undefined}
+              highlightName={playable && hoverName && currentEvent && hoverName in currentEvent.variables ? hoverName : undefined}
+              onHoverName={setHoverName}
+              onLineNumber={playable ? runToLine : undefined}
             />
           </div>
           <div className="stdin-pane">
@@ -528,7 +581,7 @@ function App() {
             <button className="viz-tool" aria-expanded={explainOpen} onClick={() => setExplainOpen(open => !open)}>{explainOpen ? 'Thu gọn giải thích' : 'Mở giải thích'}</button>
             </div>
             {currentStep === totalSteps - 1 && <p className="text-sm mt-1 text-[var(--accent)]">Đã đến cuối bản ghi{runtimeError ? ' — chương trình có lỗi, xem thông báo phía trên.' : '.'}</p>}
-            {explainOpen && <SimpleStepExplanation event={currentEvent} previous={prevEvent} nextEvent={trace[currentStep + 1]} code={traceCode} trace={trace} />}
+            {explainOpen && <SimpleStepExplanation event={currentEvent} previous={prevEvent} nextEvent={trace[currentStep + 1]} code={traceCode} trace={trace} counts={counts[currentStep]} />}
           </div>}
           <div className="viz-slot flex-1 min-h-[520px]">
             <VisualizationPanel
@@ -538,6 +591,11 @@ function App() {
               event={isStale ? null : currentEvent}
               variableRoles={variableRoles}
               isDemo={isDemo}
+              trace={trace}
+              step={currentStep}
+              facts={facts}
+              hoverName={hoverName}
+              onHoverName={setHoverName}
               focusMode={focusMode}
               onToggleFocus={() => setVizFocus(on => !on)}
             />
@@ -564,6 +622,11 @@ function App() {
         speed={speed}
         onSpeedChange={setSpeed}
         hasTrace={trace.length > 0 && !isStale}
+        onStepOver={doStepOver}
+        facts={facts}
+        skipInput={readsInput ? skipInput : undefined}
+        onSkipInput={on => setSkipInput(on ? 'yes' : 'no')}
+        notice={runNotice}
       />
 
       <BottomTabs
@@ -577,6 +640,10 @@ function App() {
         runtimeError={runtimeError}
         sandboxWarning={sandboxWarning}
         code={code}
+        trace={isStale ? [] : trace}
+        step={currentStep}
+        frame={frame}
+        onSelectFrame={setFrame}
       />
       </>}
 

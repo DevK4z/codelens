@@ -1,5 +1,6 @@
 import type { CallFrame, TraceEvent } from './types.ts';
 import { activeRange, controlledRange, evaluate, indexable, stripComment, unknownReads, type LineFocus } from './lineFocus.ts';
+import { buildCallTree } from './callTree.ts';
 import { sameCallContext, formatObserved } from './stepState.ts';
 
 // "Why" behind a step: what the line means for the algorithm being written. Every claim is
@@ -137,31 +138,19 @@ export function loopContext(event: TraceEvent, code: string): string[] {
 
 // Values returned by calls of recursive functions, keyed by the step at which each call ends.
 // GDB stops at a function's closing brace, not after its return, so the value is rebuilt from the
-// frame's last return expression, its variables and the value its own recursive call returned.
+// frame's last return expression, its variables and the values its own calls returned (callTree.ts).
 export function recursiveReturns(trace: TraceEvent[], code: string): Map<number, { call: string; work?: string; value?: number; caller: string }> {
-  const recursive = recursiveFunctions(code), lines = code.split(/\r?\n/);
-  const pending = new Map<number, { expr: string; vars: Record<string, unknown> }>(), childValue = new Map<number, number>();
+  const recursive = recursiveFunctions(code);
   const result = new Map<number, { call: string; work?: string; value?: number; caller: string }>();
-  trace.forEach((event, i) => {
-    const depth = event.callStack.length, frame = event.callStack[depth - 1];
-    if (!frame || !recursive.has(frame.func)) return;
-    const source = stripComment(lines[event.line - 1] ?? '').trim();
-    const ret = /^return\s+(.+?);?$/.exec(source);
-    if (ret) { pending.set(depth, { expr: ret[1], vars: event.variables }); childValue.delete(depth); }
-    const next = trace[i + 1];
-    if (!next || next.callStack.length >= depth || !next.callStack.length) return;
-    const info = pending.get(depth);
-    let work: string | undefined, value: number | undefined;
-    if (info) {
-      const replaced = info.expr.replace(new RegExp(`\\b${frame.func}\\s*\\([^()]*\\)`, 'g'), () => childValue.has(depth) ? String(childValue.get(depth)) : '?');
-      const filled = replaced.replace(/\b([A-Za-z_]\w*)\b/g, (whole, name) => typeof info.vars[name] === 'number' ? String(info.vars[name]) : whole);
-      const v = evaluate(filled);
-      if (typeof v === 'number') { value = v; work = filled.trim() === String(v) ? undefined : filled.trim(); }
-    }
-    pending.delete(depth);
-    if (value !== undefined) childValue.set(depth - 1, value);
-    result.set(i, { call: call(frame), work, value, caller: call(next.callStack[next.callStack.length - 1]) });
-  });
+  const ended = buildCallTree(trace, code).sort((a, b) => a.exit - b.exit);
+  for (const node of ended) {
+    if (!recursive.has(node.func)) continue;
+    const last = node.exit - 1, stack = trace[last]?.callStack ?? [], next = trace[node.exit];
+    if (!next?.callStack.length || stack.length !== node.depth + 1 || next.callStack.length > node.depth) continue;
+    result.set(last, {
+      call: call(stack[stack.length - 1]), work: node.work, value: typeof node.value === 'number' ? node.value : undefined, caller: call(stack[stack.length - 2]),
+    });
+  }
   return result;
 }
 

@@ -1,4 +1,6 @@
-import { Play, Pause, SkipBack, SkipForward, RotateCcw, Loader2 } from 'lucide-react';
+import { Play, Pause, SkipBack, SkipForward, RotateCcw, Loader2, Redo2 } from 'lucide-react';
+import { TimelineMarks } from './TimelineMarks';
+import type { StepFacts } from '../engine/traceFacts';
 
 interface ControlBarProps {
   hideRun?: boolean;
@@ -15,11 +17,17 @@ interface ControlBarProps {
   speed: number;
   onSpeedChange: (speed: number) => void;
   hasTrace: boolean;
+  onStepOver: () => void;
+  facts: StepFacts[];
+  /** Offered only when the run reads input. */
+  skipInput?: boolean;
+  onSkipInput: (skip: boolean) => void;
+  notice?: string;
 }
 
 export function ControlBar({ 
   hideRun, onRun, isLoading, isPlaying, togglePlay, onNext, onPrev, onReset,
-  currentStep, totalSteps, onSeek, speed, onSpeedChange, hasTrace
+  currentStep, totalSteps, onSeek, speed, onSpeedChange, hasTrace, onStepOver, facts, skipInput, onSkipInput, notice
 }: ControlBarProps) {
   const speeds = [0.25, 0.5, 1, 2, 4];
   
@@ -39,28 +47,33 @@ export function ControlBar({
       <div className="flex items-center gap-1">
         <button 
           onClick={onReset} disabled={!hasTrace}
-          className="p-2 rounded hover:bg-[var(--bg-secondary)] disabled:opacity-30" title="Đặt lại"
+          className="p-2 rounded hover:bg-[var(--bg-secondary)] disabled:opacity-30" title="Đặt lại (R)" aria-label="Đặt lại"
         ><RotateCcw size={20} /></button>
         <button 
           onClick={onPrev} disabled={!hasTrace || currentStep === 0}
-          className="p-2 rounded hover:bg-[var(--bg-secondary)] disabled:opacity-30" title="Bước trước"
+          className="p-2 rounded hover:bg-[var(--bg-secondary)] disabled:opacity-30" title="Bước trước (←)" aria-label="Bước trước"
         ><SkipBack size={20} /></button>
         <button 
           onClick={togglePlay} disabled={!hasTrace || currentStep === totalSteps - 1}
-          className="p-2 rounded hover:bg-[var(--bg-secondary)] disabled:opacity-30 text-[var(--accent)]" title={isPlaying ? "Tạm dừng" : "Phát"}
+          className="p-2 rounded hover:bg-[var(--bg-secondary)] disabled:opacity-30 text-[var(--accent)]" title={isPlaying ? "Tạm dừng (Space)" : "Phát (Space)"} aria-label={isPlaying ? "Tạm dừng" : "Phát"}
         >
           {isPlaying ? <Pause size={24} fill="currentColor" /> : <Play size={24} fill="currentColor" />}
         </button>
         <button 
           onClick={onNext} disabled={!hasTrace || currentStep === totalSteps - 1}
-          className="p-2 rounded hover:bg-[var(--bg-secondary)] disabled:opacity-30" title="Bước tiếp"
+          className="p-2 rounded hover:bg-[var(--bg-secondary)] disabled:opacity-30" title="Bước tiếp (→)" aria-label="Bước tiếp"
         ><SkipForward size={20} /></button>
+        <button
+          onClick={onStepOver} disabled={!hasTrace || currentStep === totalSteps - 1}
+          className="p-2 rounded hover:bg-[var(--bg-secondary)] disabled:opacity-30" title="Bước qua: chạy hết lời gọi hàm hoặc vòng lặp ở dòng này (O)" aria-label="Bước qua"
+        ><Redo2 size={20} /></button>
       </div>
       
       <div className="flex-1 min-w-[180px] flex items-center gap-3 px-4">
         <span className="text-sm font-medium whitespace-nowrap w-24">
           Bước {hasTrace ? currentStep + 1 : 0} / {totalSteps}
         </span>
+        <div className="flex-1 min-w-0">
         <input
           aria-label="Bước thực thi"
           type="range"
@@ -71,6 +84,8 @@ export function ControlBar({
           disabled={!hasTrace}
           className="w-full cursor-pointer accent-[var(--accent)]"
         />
+        {hasTrace && <TimelineMarks facts={facts} />}
+        </div>
       </div>
       
       <div className="h-8 w-px bg-[var(--border)]"></div>
@@ -88,6 +103,10 @@ export function ControlBar({
           </button>
         ))}
       </div>
+      {hasTrace && skipInput !== undefined && <label className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)] whitespace-nowrap" title="Nút Bước tiếp và Phát sẽ lướt qua các dòng chỉ đọc dữ liệu nhập (cin)">
+        <input type="checkbox" checked={skipInput} onChange={e => onSkipInput(e.target.checked)} /> Bỏ qua bước nhập (cin)
+      </label>}
+      {notice && <span role="status" className="notice-amber text-xs px-2 py-1 rounded">{notice}</span>}
     </div>
   );
 }

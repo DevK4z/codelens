@@ -50,7 +50,7 @@ export function HeapViz({ view }: { view: HeapView }) {
         })}
         {view.nodes.map(node => {
           const color = stateColor(node);
-          return <g key={node.address}>
+          return <g key={node.address} data-var={node.labels.filter(l => /^\w+$/.test(l)).join(' ') || undefined}>
             <title>{node.title}</title>
             {node.labels.length > 0 && <>
               <text x={node.x + width / 2} y={node.y - 13} textAnchor="middle" fontSize="11" fontWeight="700" fontFamily="ui-monospace,monospace" fill="var(--accent)">{node.labels.slice(0, 3).join(', ')}{node.labels.length > 3 ? '…' : ''}</text>

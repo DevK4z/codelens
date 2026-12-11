@@ -65,7 +65,8 @@ export interface Run {
   warnings: { sandbox?: string; visualization?: string };
 }
 
-export type VariableRole = 'array' | 'left-pointer' | 'right-pointer' | 'mid-pointer' | 'dp-table' | 'counter' | 'target' | 'result' | 'none';
+export type VariableRole = 'array' | 'left-pointer' | 'right-pointer' | 'mid-pointer' | 'dp-table' | 'counter' | 'target' | 'result' | 'none'
+  | 'stack' | 'queue' | 'deque' | 'priority-queue' | 'map' | 'set';
 
 export interface VariableRoleMap {
   [varName: string]: VariableRole;

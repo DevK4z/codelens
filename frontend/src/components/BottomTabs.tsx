@@ -18,13 +18,17 @@ interface BottomTabsProps {
   runtimeError?: string;
   sandboxWarning?: string;
   code: string;
+  trace: TraceEvent[];
+  step: number;
+  frame: number | null;
+  onSelectFrame: (index: number | null) => void;
 }
 
 type TabType = 'vars' | 'callstack' | 'explanation' | 'console';
 
 export function BottomTabs({ 
   event, prevEvent, nextEvent, variableRoles, onRoleChange,
-  stdout, compilationError, runtimeError, sandboxWarning, code
+  stdout, compilationError, runtimeError, sandboxWarning, code, trace, step, frame, onSelectFrame
 }: BottomTabsProps) {
   const [expanded, setExpanded] = useState(false);
   const [height, setHeight] = useStoredNumber('codelens.drawer', 250, 120, 640);
@@ -59,8 +63,8 @@ export function BottomTabs({
         <button onClick={() => setExpanded(value => !value)} aria-expanded={expanded} className="ml-auto px-3 shrink-0 whitespace-nowrap text-xs text-[var(--text-secondary)]">{expanded ? 'Thu gọn' : 'Mở rộng'}</button>
       </div>
       {expanded && <div className="flex-1 min-h-0 overflow-hidden">
-        {activeTab === 'vars' && <VariablePanel event={event} variableRoles={variableRoles} onRoleChange={onRoleChange} />}
-        {activeTab === 'callstack' && <CallStackPanel event={event} />}
+        {activeTab === 'vars' && <VariablePanel event={event} variableRoles={variableRoles} onRoleChange={onRoleChange} code={code} />}
+        {activeTab === 'callstack' && <CallStackPanel event={event} code={code} trace={trace} step={step} selected={frame} onSelect={onSelectFrame} />}
         {activeTab === 'explanation' && <ExplanationPanel event={event} prevEvent={prevEvent} nextEvent={nextEvent} code={code} stdout={stdout} />}
         {activeTab === 'console' && (
           <ConsolePanel 

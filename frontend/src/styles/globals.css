@@ -172,6 +172,21 @@ button, select, input, textarea { transition:background-color .15s, border-color
 .empty-workspace { flex:1; min-height:230px; display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; padding:32px; gap:14px; color:var(--text-secondary); background:radial-gradient(ellipse at 50% 45%, #8675ef0d, transparent 65%); }
 .empty-workspace h2,.empty-workspace h3 { font-size:23px; font-weight:650; color:var(--text-primary); letter-spacing:-.5px; }
 .empty-workspace p:not(.eyebrow) { font-size:14px; line-height:1.8; max-width:370px; }
+@keyframes cell-move { from { transform:translate(var(--dx),0); z-index:2; } 50% { transform:translate(calc(var(--dx) / 2),var(--lift)); z-index:2; } to { transform:none; } }
+.cell-move { animation:cell-move .55s ease-in-out; z-index:2; }
+@keyframes pop-in { from { transform:scale(.6); opacity:0; } }
+.pop-in { animation:pop-in .3s ease-out; }
+@keyframes flow-up { to { stroke-dashoffset:-18; } }
+.flow-up { stroke-dasharray:6 3; animation:flow-up .7s linear infinite; }
+.view-toggle { display:inline-flex; border:1px solid var(--border); border-radius:8px; overflow:hidden; background:var(--bg-panel); }
+.view-toggle button { padding:4px 10px; font-size:12px; font-weight:500; color:var(--text-secondary); white-space:nowrap; }
+.view-toggle button[aria-pressed=true] { background:#6557d9; color:#fff; }
+.view-toggle button:disabled { opacity:.35; }
+.var-hover { outline:2px dashed var(--accent); outline-offset:3px; border-radius:8px; }
+.linked-name { background:color-mix(in srgb,var(--accent) 30%,transparent); border-radius:3px; }
+.frame-line { background:color-mix(in srgb,#f59e0b 22%,transparent); }
+.run-to-line .monaco-editor .line-numbers { cursor:pointer !important; }
+.run-to-line .monaco-editor .line-numbers:hover { color:var(--accent) !important; font-weight:700; }
 .empty-icon { width:72px; height:72px; border:1px solid var(--border); background:var(--bg-secondary); color:var(--accent); border-radius:20px; display:grid; place-items:center; margin-bottom:8px; transform:rotate(-4deg); }
 .eyebrow { font-size:10px; letter-spacing:1.6px; font-weight:700; color:var(--accent); }
 kbd { font-family:inherit; font-size:11px; border:1px solid var(--border); border-bottom-width:3px; padding:5px 10px; border-radius:6px; }

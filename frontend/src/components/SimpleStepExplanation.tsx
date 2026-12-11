@@ -4,9 +4,10 @@ import { simpleExplanation } from '../engine/simpleExplanation';
 import { generateExplanation } from '../engine/explanations';
 import { lineFocus } from '../engine/lineFocus';
 import { detectAlgorithm, lineInsight, loopContext, recursiveReturns } from '../engine/insight';
+import type { RunningCounts } from '../engine/traceFacts';
 import { explainStepWithAI, type AIExplanationResult } from '../engine/ai';
 
-export function SimpleStepExplanation({event, previous, nextEvent, code, trace}: {event: TraceEvent; previous?: TraceEvent | null; nextEvent?: TraceEvent | null; code: string; trace?: TraceEvent[]}) {
+export function SimpleStepExplanation({event, previous, nextEvent, code, trace, counts}: {event: TraceEvent; previous?: TraceEvent | null; nextEvent?: TraceEvent | null; code: string; trace?: TraceEvent[]; counts?: RunningCounts}) {
   const brief = simpleExplanation(event, previous, code, nextEvent);
   const algorithm = useMemo(() => detectAlgorithm(code), [code]);
   const returns = useMemo(() => trace ? recursiveReturns(trace, code) : undefined, [trace, code]);
@@ -16,7 +17,7 @@ export function SimpleStepExplanation({event, previous, nextEvent, code, trace}:
   const loops = loopContext(event, code);
   const context = JSON.stringify({ source: code.split(/\r?\n/).slice(Math.max(0,event.line-4),event.line+3).join('\n').slice(0,4000), line: event.line, beforeLine: event.detail?.startsWith('GCC/GDB:') || false, observed: brief, algorithm: algorithm?.name, insight: insights });
   const [key, setKey] = useState('');
-  const [model, setModel] = useState('gemini-3.8-flash');
+  const [model, setModel] = useState('gemini-3.6-flash');
   const [result, setResult] = useState<{context: string; text: AIExplanationResult} | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -42,8 +43,14 @@ export function SimpleStepExplanation({event, previous, nextEvent, code, trace}:
   const hasResult = focus && (focus.outcome || focus.after.length > 0);
   const why = insights.length > 0 && <p><strong>Vì sao?</strong><span className="insight">{insights.map((s, i) => <span key={i} className="block">{s}</span>)}</span></p>;
   return <div>
-    {(algorithm || loops.length > 0) && <div className="algo-strip">
+    {(algorithm || loops.length > 0 || counts) && <div className="algo-strip">
       {algorithm && <details><summary>💡 {algorithm.name} <span>· {algorithm.complexity}</span></summary><p>{algorithm.idea}</p></details>}
+      {counts && <span className="loop-chips" aria-label="Số phép đã làm tới bước này">
+        <span title="Số lần kiểm tra điều kiện if/while tới bước này">so sánh: {counts.compares}</span>
+        <span title="Số lần ghi vào ô mảng tới bước này">ghi mảng: {counts.writes}</span>
+        {counts.swaps > 0 && <span title="Số lần đổi chỗ hai ô tới bước này">đổi chỗ: {counts.swaps}</span>}
+        {counts.maxDepth > 1 && <span title="Số lời gọi cùng nằm trên ngăn xếp nhiều nhất, tính cả main">ngăn xếp sâu nhất: {counts.maxDepth}</span>}
+      </span>}
       {loops.length > 0 && <span className="loop-chips" aria-label="Đang ở vòng lặp">{loops.map(l => <span key={l}>{l}</span>)}</span>}
     </div>}
     {focus ? <div className="simple-step-rows">
