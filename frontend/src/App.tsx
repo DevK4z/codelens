@@ -1,9 +1,7 @@
 import { Play, Loader2, Terminal, Sparkles, Code2, FlaskConical } from 'lucide-react';
-import { TutorPanel } from './components/TutorPanel';
 import { SampleSelector } from './components/SampleSelector';
-import { useState, useEffect, useRef, type CSSProperties } from 'react';
+import { lazy, useState, useEffect, useRef, type CSSProperties } from 'react';
 import { Header } from './components/Header';
-import { ExerciseBankModal } from './components/ExerciseBankModal';
 import { ExerciseItem, EXERCISES } from './data/exercises';
 import { ExerciseStatement } from './components/ExerciseStatement';
 import { CodeEditor } from './components/CodeEditor';
@@ -20,13 +18,18 @@ import { TraceEvent, VariableRoleMap, ThemeMode } from './engine/types';
 import { SAMPLES } from './data/samples';
 import { EXERCISE_SOLUTIONS } from './data/exerciseSolutions';
 import { SamplePreview, PreviewSample } from './components/SamplePreview';
-import { getFallbackDemoTrace } from './data/demoTraces';
 import { compactTrace, dropDeletedNodes, hideUninitialized } from './engine/compact';
 import { readSavedRun, saveRun } from './utils/savedRun';
 import { isSafeExamBrowser } from './engine/seb';
-import { ExamMode } from './components/ExamMode';
-import { loadSession } from './engine/examGrading';
-import { practiceSpec, ExamSpec } from './data/exams';
+import { LazyBoundary } from './components/LazyBoundary';
+import { hasOpenExam } from './engine/examSession';
+import type { ExamSpec } from './data/exams';
+
+// Nạp khi cần: ngân hàng đề, gia sư và bản ghi bài mẫu chiếm phần lớn dung lượng trang.
+const ExamMode = lazy(() => import('./components/ExamMode').then(m => ({ default: m.ExamMode })));
+const ExerciseBankModal = lazy(() => import('./components/ExerciseBankModal').then(m => ({ default: m.ExerciseBankModal })));
+const TutorPanel = lazy(() => import('./components/TutorPanel').then(m => ({ default: m.TutorPanel })));
+const loadDemoTraces = () => import('./data/demoTraces');
 
 function App() {
   const [savedRun, setSavedRun] = useState(readSavedRun);
@@ -65,10 +68,12 @@ function App() {
   // Why a run stopped early, so the tutor can point at an endless loop.
   const [runLimits, setRunLimits] = useState({ time: false, steps: false });
 
+  // Giữ lại sau lần mở đầu để bộ lọc không bị mất khi đóng.
+  const [bankLoaded, setBankLoaded] = useState(false);
   const [isExerciseBankOpen, setIsExerciseBankOpen] = useState(false);
   // Mở lại phòng thi nếu còn phiên thi chưa nộp (ví dụ sau khi tải lại trang).
   // Safe Exam Browser chỉ dùng để thi nên mở thẳng phòng thi.
-  const [isExamOpen, setIsExamOpen] = useState(() => { const s = loadSession(); return (!!s && !s.submittedAt) || isSafeExamBrowser(); });
+  const [isExamOpen, setIsExamOpen] = useState(() => hasOpenExam() || isSafeExamBrowser());
   const [examDraft, setExamDraft] = useState<ExamSpec | null>(null);
   const [theme, setTheme] = useState<ThemeMode>(() => {
     try {
@@ -167,13 +172,18 @@ function App() {
       const ids = (bai ?? '').split(',').map(x => x.trim()).filter(Boolean);
       const exercise = EXERCISES.find(e => e.id === ids[0]);
       if (exercise) { handleSelectExercise(exercise); return; }
-      const spec = practiceSpec(ids);
-      if (spec) { setExamDraft(spec); setIsExamOpen(true); }
+      import('./data/exams').then(({ practiceSpec }) => {
+        const spec = practiceSpec(ids);
+        if (spec) { setExamDraft(spec); setIsExamOpen(true); }
+      }, () => setError('Không tải được ngân hàng đề. Hãy kiểm tra mạng rồi mở lại đường dẫn.'));
     };
     openFromHash();
     window.addEventListener('hashchange', openFromHash);
     return () => window.removeEventListener('hashchange', openFromHash);
   }, []);
+
+  // Xem trước bài mẫu thì tải sẵn bản ghi, để nhấn "Thử mẫu riêng" là có ngay.
+  useEffect(() => { if (previewSample && SAMPLES.some(x => x.id === previewSample.id)) loadDemoTraces().catch(() => {}); }, [previewSample]);
 
   const toggleTheme = () => setTheme(prev => prev === 'dark' ? 'light' : 'dark');
 
@@ -224,22 +234,20 @@ function App() {
     setCompilationError(undefined);
     setRuntimeError(undefined);
     setStdout('');
-    {
-      const fallback = getFallbackDemoTrace(sample.code, sample.stdin);
-      if (fallback && fallback.trace) {
-        setTrace(fallback.trace as TraceEvent[]);
-        setTraceCode(sample.code);
-        setTraceStdin(sample.stdin);
-        setIsDemo(true);
-        setSandboxWarning('Bản ghi bài mẫu: đúng với code và input gốc. Nhấn Chạy để thực thi trên backend.');
-        reset();
-        return null;
-      }
-    }
     setTrace([]);
     setTraceCode(sample.code);
     setTraceStdin(sample.stdin);
     reset();
+    const runId = runIdRef.current;
+    loadDemoTraces().then(({ getFallbackDemoTrace }) => {
+      const fallback = getFallbackDemoTrace(sample.code, sample.stdin);
+      // Người học có thể đã sửa code, chạy hoặc rời mẫu trong lúc tải.
+      if (!fallback?.trace || runId !== runIdRef.current) return;
+      setTrace(fallback.trace as TraceEvent[]);
+      setIsDemo(true);
+      setSandboxWarning('Bản ghi bài mẫu: đúng với code và input gốc. Nhấn Chạy để thực thi trên backend.');
+      reset();
+    }, () => { if (runId === runIdRef.current) setError('Không tải được bản ghi của bài mẫu. Nhấn Chạy để thực thi trên backend.'); });
     return null;
   };
 
@@ -379,19 +387,23 @@ function App() {
 
   return (
     <div className={`app-shell text-[var(--text-primary)] ${focusMode ? 'focus-viz' : ''}`}>
-      {isExamOpen && <ExamMode key={examDraft?.id ?? 'lobby'} theme={theme} initialDraft={examDraft} onExit={() => { setIsExamOpen(false); setExamDraft(null); }} />}
+      {isExamOpen && <LazyBoundary what="phòng thi" onClose={() => setIsExamOpen(false)}>
+        <ExamMode key={examDraft?.id ?? 'lobby'} theme={theme} initialDraft={examDraft} onExit={() => { setIsExamOpen(false); setExamDraft(null); }} />
+      </LazyBoundary>}
       <SamplePreview sample={previewSample} onClose={() => setPreviewSample(null)} onTry={handleSelectSample} />
-      <ExerciseBankModal 
-        isOpen={isExerciseBankOpen} 
-        onClose={() => setIsExerciseBankOpen(false)} 
-        onSelect={handleSelectExercise}
-        onPreview={previewExercise}
-      />
+      {bankLoaded && <LazyBoundary what="ngân hàng bài tập" onClose={() => { setIsExerciseBankOpen(false); setBankLoaded(false); }}>
+        <ExerciseBankModal
+          isOpen={isExerciseBankOpen}
+          onClose={() => setIsExerciseBankOpen(false)}
+          onSelect={handleSelectExercise}
+          onPreview={previewExercise}
+        />
+      </LazyBoundary>}
       <Header
         theme={theme}
         toggleTheme={toggleTheme}
         onSelectSample={setPreviewSample}
-        onOpenExerciseBank={() => setIsExerciseBankOpen(true)}
+        onOpenExerciseBank={() => { setBankLoaded(true); setIsExerciseBankOpen(true); }}
         onOpenExam={() => setIsExamOpen(true)}
         onOpenTutor={() => setTutorOpen(open => !open)}
         isBackendAvailable={backendAvailable}
@@ -568,7 +580,7 @@ function App() {
       />
       </>}
 
-      {tutorOpen ? <TutorPanel onClose={() => setTutorOpen(false)} context={{
+      {tutorOpen ? <LazyBoundary what="gia sư" onClose={() => setTutorOpen(false)}><TutorPanel onClose={() => setTutorOpen(false)} context={{
         code: trace.length && !isStale ? traceCode : code,
         trace: isStale ? [] : trace,
         step: currentStep,
@@ -576,7 +588,7 @@ function App() {
         exercise: selectedExercise,
         runtimeError, compilationError,
         timeLimitExceeded: runLimits.time, stepLimitExceeded: runLimits.steps,
-      }} /> : null}
+      }} /></LazyBoundary> : null}
     </div>
   );
 }

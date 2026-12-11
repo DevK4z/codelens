@@ -51,21 +51,20 @@ Trên máy chủ tự quản lý có Docker Engine, `RUNNER=docker` chạy mỗi
 
 Sandbox là một image cực nhẹ dựa trên Alpine Linux, chỉ chứa bộ biên dịch `g++`, `jq` và môi trường tối thiểu.
 
-Tại thư mục gốc của dự án, di chuyển vào thư mục `backend/sandbox` và chạy lệnh build:
+Tại thư mục gốc của dự án, build image từ thư mục `runner`:
 
 ```bash
-cd backend/sandbox
-docker build -t codelens-sandbox .
+docker build -t codelens-sandbox ./runner
 ```
 
 *Lưu ý: Bạn chỉ cần build image này một lần trên máy chủ (hoặc khi có cập nhật script run.sh). Quá trình chạy mỗi tác vụ sẽ sinh ra một container tạm thời từ image này và tự hủy ngay sau khi xong (`--rm`).*
 
 ### Bước 2: Build Backend Node.js
 
-Quay lại thư mục `backend` và build mã nguồn TypeScript:
+Vào thư mục `backend` và build mã nguồn TypeScript:
 
 ```bash
-cd ..
+cd backend
 npm ci
 npm run build
 ```

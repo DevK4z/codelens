@@ -3,6 +3,7 @@ import type { CodeProblem, Exam, ExamSpec, TheoryItem } from '../data/exams.ts';
 import { DEFAULT_LANGUAGE, isExamLanguage } from '../data/languages.ts';
 import { LEGACY_OPTION_ORDER, THEORY_VERSION } from '../data/theoryBank.ts';
 import type { ExamLanguage } from '../data/languages.ts';
+import { EXAM_SESSION_KEY } from './examSession.ts';
 import { hasValidSeal, withSeal } from './proctoring.ts';
 
 export type TestVerdict = 'AC' | 'WA' | 'TLE' | 'CE' | 'RE' | 'ERR';
@@ -39,7 +40,7 @@ export interface ExamSession {
   lastSeenAt?: number;
 }
 
-export const EXAM_SESSION_KEY = 'codelens.exam-session.v1';
+export { EXAM_SESSION_KEY };
 export const EXAM_HISTORY_KEY = 'codelens.exam-history.v1';
 export const EXAM_HISTORY_LIMIT = 30;
 

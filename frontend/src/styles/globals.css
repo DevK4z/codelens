@@ -2,13 +2,15 @@
 @variant dark (&:where(.dark, .dark *));
 
 :root {
-  --bg-primary: #ffffff;
-  --bg-secondary: #f8f9fa;
+  --bg-primary: #f3f5fa;
+  --bg-secondary: #edf0f8;
   --bg-panel: #ffffff;
   --text-primary: #1a1a2e;
   --text-secondary: #6b7280;
-  --border: #e5e7eb;
-  --accent: #6366f1;
+  --border: #dce2ee;
+  --accent: #6557d9;
+  --accent-hover: #5748cb;
+  --bg-card: var(--bg-panel);
   --color-read: #3b82f6;      /* blue - data read */
   --color-write: #f59e0b;     /* amber - data write/update */  
   --color-compare: #eab308;   /* yellow - comparison */
@@ -19,13 +21,14 @@
 }
 
 .dark {
-  --bg-primary: #0f0f1a;
-  --bg-secondary: #1a1a2e;
-  --bg-panel: #16162a;
-  --text-primary: #e2e8f0;
-  --text-secondary: #94a3b8;
-  --border: #2d2d4a;
-  --accent: #818cf8;
+  --bg-primary: #0b1020;
+  --bg-secondary: #19233a;
+  --bg-panel: #121a2d;
+  --text-primary: #edf1fc;
+  --text-secondary: #a5b2cb;
+  --border: #28334c;
+  --accent: #a398ff;
+  --accent-hover: #b6adff;
 }
 
 body {
@@ -98,8 +101,6 @@ body {
 
 
 /* CodeLens learning workspace */
-:root { --bg-primary:#f3f5fa; --bg-panel:#ffffff; --bg-secondary:#edf0f8; --border:#dce2ee; --accent:#6557d9; --accent-hover:#5748cb; --bg-card:var(--bg-panel); }
-.dark { --bg-primary:#0b1020; --bg-panel:#121a2d; --bg-secondary:#19233a; --border:#28334c; --accent:#a398ff; --accent-hover:#b6adff; --text-primary:#edf1fc; --text-secondary:#a5b2cb; }
 button, select, summary { cursor:pointer; }
 button:disabled { cursor:not-allowed; }
 button, select, input, textarea { transition:background-color .15s, border-color .15s, box-shadow .15s; }
