@@ -34,7 +34,7 @@ test('preview, exercise browsing and closing never replace the main input or sav
   assert.equal((screen.getByPlaceholderText(/Nhập dữ liệu/) as HTMLTextAreaElement).value, 'my input');
   fireEvent.click(screen.getByRole('button', { name: 'Đóng xem trước' }));
   fireEvent.click(screen.getByRole('button', { name: 'Ngân hàng bài tập' }));
-  fireEvent.click(screen.getAllByRole('button', { name: 'Xem đề', exact: true })[0]);
+  fireEvent.click(screen.getAllByRole('button', { name: 'Làm bài này', exact: true })[0]);
   assert.equal(JSON.parse(localStorage.getItem(SAVED_RUN_KEY)!).code, original.code);
   fireEvent.click(screen.getByRole('button', { name: 'Chạy', exact: true }));
   await waitFor(() => assert.equal(requests.length, 1));

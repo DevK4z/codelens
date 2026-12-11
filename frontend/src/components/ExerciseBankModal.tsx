@@ -1,6 +1,7 @@
 import { X, BookOpen, CheckCircle, Circle } from 'lucide-react';
 import { ExerciseItem, EXERCISES } from '../data/exercises';
 import { useState, useEffect, useRef } from 'react';
+import { ExerciseStatement } from './ExerciseStatement';
 import { EXERCISE_SOLUTIONS } from '../data/exerciseSolutions';
 
 interface ExerciseBankModalProps {
@@ -112,8 +113,8 @@ export function ExerciseBankModal({ isOpen, onClose, onSelect, onPreview }: Exer
 
           {/* Content */}
           <div className="flex-1 min-h-0 p-4 overflow-y-auto bg-[var(--bg-primary)]">
-            <p className="text-sm text-[var(--text-secondary)] mb-4">{filtered.length} bài · Xem đề hoặc code mẫu không thay đổi code chính.</p>
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <p className="text-sm text-[var(--text-secondary)] mb-4">{filtered.length} bài · Làm bài hoặc xem code mẫu không thay đổi code chính.</p>
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
               {filtered.map(ex => (
                 <div key={ex.id} className="border border-[var(--border)] rounded-lg p-4 bg-[var(--bg-secondary)] flex flex-col gap-3 hover:border-[var(--accent)] transition-colors">
                   <div className="flex items-start justify-between">
@@ -129,9 +130,7 @@ export function ExerciseBankModal({ isOpen, onClose, onSelect, onPreview }: Exer
                     </div>
                   </div>
                   
-                  <div className="text-sm text-[var(--text-secondary)] line-clamp-2">
-                    {ex.statement}
-                  </div>
+                  <ExerciseStatement exercise={ex} />
                   
                   <div className="mt-auto pt-3 flex flex-wrap gap-2">
                     {EXERCISE_SOLUTIONS[ex.id] && <button onClick={() => { onClose(); onPreview(ex); }} className="px-3 py-2 border border-[var(--accent)] text-[var(--accent)] rounded text-sm">Xem code mẫu</button>}
@@ -142,7 +141,7 @@ export function ExerciseBankModal({ isOpen, onClose, onSelect, onPreview }: Exer
                       }}
                       className="px-4 py-2 bg-[var(--accent)] text-white rounded hover:bg-[var(--accent-hover)] font-medium text-sm flex-1"
                     >
-                      Xem đề
+                      Làm bài này
                     </button>
                     <button
                       onClick={() => {
