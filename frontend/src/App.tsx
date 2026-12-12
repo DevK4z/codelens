@@ -32,6 +32,7 @@ import type { ExamSpec } from './data/exams';
 const ExamMode = lazy(() => import('./components/ExamMode').then(m => ({ default: m.ExamMode })));
 const ExerciseBankModal = lazy(() => import('./components/ExerciseBankModal').then(m => ({ default: m.ExerciseBankModal })));
 const TutorPanel = lazy(() => import('./components/TutorPanel').then(m => ({ default: m.TutorPanel })));
+const CurriPathWorkspace = lazy(() => import('./curripath/CurriPathWorkspace'));
 const loadDemoTraces = () => import('./data/demoTraces');
 
 function App() {
@@ -84,6 +85,7 @@ function App() {
   // Mở lại phòng thi nếu còn phiên thi chưa nộp (ví dụ sau khi tải lại trang).
   // Safe Exam Browser chỉ dùng để thi nên mở thẳng phòng thi.
   const [isExamOpen, setIsExamOpen] = useState(() => hasOpenExam() || isSafeExamBrowser());
+  const [isCurriPathOpen, setIsCurriPathOpen] = useState(() => ['#ctdt', '#curripath'].includes(window.location.hash.toLowerCase()));
   const [examDraft, setExamDraft] = useState<ExamSpec | null>(null);
   const [theme, setTheme] = useState<ThemeMode>(() => {
     try {
@@ -181,6 +183,10 @@ function App() {
       if (params.has('thi')) {
         window.history.replaceState(null, '', window.location.pathname + window.location.search);
         setIsExamOpen(true);
+        return;
+      }
+      if (params.has('ctdt') || params.has('curripath')) {
+        setIsCurriPathOpen(true);
         return;
       }
       const bai = params.get('bai'), mau = params.get('mau');
@@ -482,6 +488,23 @@ function App() {
   const counts = useMemo(() => runningCounts(trace, facts), [trace, facts]);
   const prevEvent = currentStep > 0 ? trace[currentStep - 1] : null;
 
+  if (isCurriPathOpen) {
+    return (
+      <LazyBoundary what="Lộ trình CTĐT (CurriPath)" onClose={() => setIsCurriPathOpen(false)}>
+        <CurriPathWorkspace
+          theme={theme}
+          toggleTheme={toggleTheme}
+          onClose={() => {
+            setIsCurriPathOpen(false);
+            if (['#ctdt', '#curripath'].includes(window.location.hash.toLowerCase())) {
+              window.history.replaceState(null, '', window.location.pathname + window.location.search);
+            }
+          }}
+        />
+      </LazyBoundary>
+    );
+  }
+
   return (
     <div className={`app-shell text-[var(--text-primary)] ${focusMode ? 'focus-viz' : ''}`}>
       {isExamOpen && <LazyBoundary what="phòng thi" onClose={() => setIsExamOpen(false)}>
@@ -502,6 +525,7 @@ function App() {
         onSelectSample={setPreviewSample}
         onOpenExerciseBank={() => { setBankLoaded(true); setIsExerciseBankOpen(true); }}
         onOpenExam={() => setIsExamOpen(true)}
+        onOpenCurriPath={() => setIsCurriPathOpen(true)}
         onOpenTutor={() => setTutorOpen(open => !open)}
         isBackendAvailable={backendAvailable}
         onCheckConnection={checkConnection}
