@@ -16,6 +16,7 @@ CodeLens kết hợp trình soạn thảo, dữ liệu đầu vào, bản ghi th
 - [Sử dụng CodeLens](#sử-dụng-codelens)
 - [STDIN và STDOUT](#stdin-và-stdout)
 - [AI hỗ trợ học thuật toán](#ai-hỗ-trợ-học-thuật-toán)
+- [CurriPath: lộ trình CTĐT](#curripath-lộ-trình-ctđt)
 - [API và cấu hình](#api-và-cấu-hình)
 - [Triển khai](#triển-khai)
 - [Kiểm thử](#kiểm-thử)
@@ -187,6 +188,27 @@ Mục giải thích từng bước dựa trên `generateExplanation` là chức 
 Giao diện hiện lưu khóa dưới tên `gemini_api_key` trong `localStorage`; đây không phải kho bí mật an toàn cho khóa dịch vụ dùng chung. Thiết kế này cần được xem xét trước khi hoàn thiện tích hợp.
 
 AI chỉ hỗ trợ giải thích. Đầu ra và trạng thái thực thi phải lấy từ runner; không dùng câu trả lời AI thay thế trace hoặc làm bằng chứng chương trình đúng.
+
+## CurriPath: lộ trình CTĐT
+
+Nút **Lộ trình CTĐT** trên thanh menu (hoặc mở thẳng [`#ctdt`](https://devk4z.github.io/codelens/#ctdt)) xếp lộ trình học theo quan hệ tiên quyết của chương trình đào tạo:
+
+- **CTĐT & Hasse:** chọn một trong 4 chương trình có sẵn hoặc tải tệp `.csv`/`.xlsx` (có tệp mẫu), đánh dấu môn đã học trên sơ đồ, báo chu trình tiên quyết.
+- **Lập lộ trình:** xếp ít học kỳ nhất theo giới hạn môn, tín chỉ, kỳ chẵn/lẻ, song hành và nhóm tự chọn; lưu lộ trình, xuất PDF.
+- **Gợi ý nghề nghiệp:** chọn kỹ năng, nhận tập môn tự chọn ít tín chỉ nhất phủ các kỹ năng đó.
+- **Phân tích trượt môn:** xem trượt một môn thì tốt nghiệp chậm mấy kỳ và dùng luôn lộ trình mới.
+
+**Không cần máy chủ.** Trang chạy nguyên API Python (`api/` và `core/`) trong trình duyệt bằng [Pyodide](https://pyodide.org) trong một Web Worker (`frontend/src/curripath/engine/`). Lần đầu tải khoảng 10 MB từ jsDelivr và PyPI. Bảng điểm, lộ trình và tài khoản chỉ nằm trong trình duyệt đang dùng.
+
+Muốn dùng chung dữ liệu giữa nhiều máy thì triển khai `curripath-api` trong `render.yaml`, đặt biến `VITE_CURRIPATH_API_URL` rồi chạy lại workflow Pages. Gói Render miễn phí xóa dữ liệu SQLite mỗi khi khởi động lại, và tài khoản mẫu `staff`/`staff123` ai cũng đăng nhập được, nên hãy đổi cả hai trước khi dùng thật. Máy chủ không phản hồi thì trang tự chuyển sang chạy trong trình duyệt.
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -e "./core[dev]" -e "./api[dev]"
+.venv/bin/uvicorn curripath_api.main:app --reload --port 8000   # http://localhost:8000/docs
+.venv/bin/pytest core/tests api/tests
+```
+
+Cơ sở toán học và kết quả thực nghiệm: [`docs/math-notes.md`](docs/math-notes.md), [`benchmarks/`](benchmarks/), [`lean/`](lean/); nguồn dữ liệu: [`data/SOURCES.md`](data/SOURCES.md).
 
 ## API và cấu hình
 
