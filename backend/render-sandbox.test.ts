@@ -79,7 +79,8 @@ test('fork bombs, memory hogs and endless loops are contained', { skip }, async 
 int main(){ int n = 0; for (int i = 0; i < 500; i++) { pid_t p = fork(); if (p == 0) { sleep(1); _exit(0); } if (p < 0) break; n++; } while (wait(nullptr) > 0) {} printf("%d", n); }`);
   assert.ok(Number(forks.stdout) < 64, forks.stdout);
 
-  const memory = await run('#include <cstdio>\n#include <new>\n#include <vector>\nint main(){ try { std::vector<char> v(size_t(2000) << 20); v[0] = 1; printf("allocated"); } catch (const std::bad_alloc&) { printf("refused"); } }');
+  // volatile keeps -O2 from eliding the unused allocation (C++14 N3664).
+  const memory = await run('#include <cstdio>\n#include <new>\n#include <vector>\nint main(){ try { std::vector<char> v(size_t(2000) << 20); volatile char *p = v.data(); *p = 1; printf("allocated"); } catch (const std::bad_alloc&) { printf("refused"); } }');
   assert.equal(memory.stdout, 'refused');
 
   const loop = await run('int main(){ for (;;) {} }');
