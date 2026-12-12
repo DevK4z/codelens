@@ -193,7 +193,7 @@ AI chỉ hỗ trợ giải thích. Đầu ra và trạng thái thực thi phải
 
 Nút **Lộ trình CTĐT** trên thanh menu (hoặc mở thẳng [`#ctdt`](https://devk4z.github.io/codelens/#ctdt)) xếp lộ trình học theo quan hệ tiên quyết của chương trình đào tạo:
 
-- **CTĐT & Hasse:** chọn một trong 4 chương trình có sẵn hoặc tải tệp `.csv`/`.xlsx` (có tệp mẫu), đánh dấu môn đã học trên sơ đồ, báo chu trình tiên quyết.
+- **CTĐT & Hasse:** chọn một trong 4 chương trình có sẵn hoặc tải tệp `.csv`/`.xlsx` (có tệp mẫu), đánh dấu môn đã học trên sơ đồ hoặc nhập bảng điểm `.csv`/`.xlsx`, báo chu trình tiên quyết.
 - **Lập lộ trình:** xếp ít học kỳ nhất theo giới hạn môn, tín chỉ, kỳ chẵn/lẻ, song hành và nhóm tự chọn; lưu lộ trình, xuất PDF.
 - **Gợi ý nghề nghiệp:** chọn kỹ năng, nhận tập môn tự chọn ít tín chỉ nhất phủ các kỹ năng đó.
 - **Phân tích trượt môn:** xem trượt một môn thì tốt nghiệp chậm mấy kỳ và dùng luôn lộ trình mới.
@@ -208,7 +208,7 @@ python3 -m venv .venv && .venv/bin/pip install -e "./core[dev]" -e "./api[dev]"
 .venv/bin/pytest core/tests api/tests
 ```
 
-Cơ sở toán học và kết quả thực nghiệm: [`docs/math-notes.md`](docs/math-notes.md), [`benchmarks/`](benchmarks/), [`lean/`](lean/); nguồn dữ liệu: [`data/SOURCES.md`](data/SOURCES.md).
+Cơ sở toán học và kết quả thực nghiệm: [`docs/math-notes.md`](docs/math-notes.md), chứng minh các định lý T1–T7: [`docs/chung-minh.md`](docs/chung-minh.md), [`benchmarks/`](benchmarks/), [`lean/`](lean/); nguồn dữ liệu: [`data/SOURCES.md`](data/SOURCES.md).
 
 ## API và cấu hình
 
