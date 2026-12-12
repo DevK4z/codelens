@@ -6,6 +6,7 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
+    fs: { allow: ['..'] }, // CurriPath chạy trong trình duyệt lấy mã từ ../core, ../api, ../data
     proxy: {
       '/curripath-api': {
         target: 'http://localhost:8000',
