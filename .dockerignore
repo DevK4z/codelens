@@ -1,7 +1,19 @@
-# Only backend/ and runner/ are needed to build backend/Dockerfile.
+# Keep Docker build contexts tiny while supporting backend/, api/, and frontend/ Dockerfiles.
 *
 !backend/package.json
 !backend/package-lock.json
 !backend/tsconfig.json
 !backend/src
 !runner
+!core
+!api
+!data
+!frontend
+**/node_modules
+**/dist
+**/__pycache__
+**/*.pyc
+**/*.egg-info
+**/.pytest_cache
+**/.mypy_cache
+**/*.db

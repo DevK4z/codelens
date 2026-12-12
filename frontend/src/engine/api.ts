@@ -4,7 +4,8 @@ import { withHeap } from './heap.ts';
 const env = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env;
 const configured = (env?.VITE_API_BASE_URL || env?.VITE_API_URL || '').trim().replace(/\/+$/, '');
 const isLocalPage = typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname);
-export const API_BASE = configured || (isLocalPage ? 'http://localhost:3001/api' : '');
+const isKiriLocal = typeof window !== 'undefined' && window.location.hostname.endsWith('.kiri.local');
+export const API_BASE = configured || (isLocalPage ? 'http://localhost:3001/api' : isKiriLocal ? `${window.location.origin}/api` : '');
 
 const isJson = (res: Response) => /[/+]json\b/.test(res.headers.get('content-type') ?? '');
 

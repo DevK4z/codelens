@@ -1,4 +1,4 @@
-import { Code, RefreshCw, BookOpen, Bot, ClipboardList, Route } from 'lucide-react';
+import { Code, RefreshCw, BookOpen, Bot, ClipboardList, Route, GitBranch } from 'lucide-react';
 import { ThemeToggle } from './ThemeToggle';
 import { Sample } from '../data/samples';
 import { useState } from 'react';
@@ -13,9 +13,10 @@ interface HeaderProps {
   currentCode: string;
   onOpenTutor?: () => void;
   onOpenExam?: () => void;
+  onOpenCurriPath?: () => void;
 }
 
-export function Header({ theme, toggleTheme, onOpenExerciseBank, isBackendAvailable, onCheckConnection, onOpenTutor, onOpenExam }: HeaderProps) {
+export function Header({ theme, toggleTheme, onOpenExerciseBank, isBackendAvailable, onCheckConnection, onOpenTutor, onOpenExam, onOpenCurriPath }: HeaderProps) {
   const [checking, setChecking] = useState(false);
 
   const handleCheck = async () => {
@@ -30,7 +31,7 @@ export function Header({ theme, toggleTheme, onOpenExerciseBank, isBackendAvaila
         <div className="brand-mark"><Code size={20} /></div>
         <div className="min-w-0">
           <h1>CodeLens</h1>
-          <p>Không gian học thuật toán</p>
+          <p>Không gian học thuật toán &amp; lộ trình CTĐT</p>
         </div>
       </div>
 
@@ -39,6 +40,7 @@ export function Header({ theme, toggleTheme, onOpenExerciseBank, isBackendAvaila
         <a href="./lo-trinh/" className="nav-link"><Route size={16} aria-hidden="true" />Lộ trình học</a>
         <button onClick={onOpenExerciseBank} className="nav-link"><BookOpen size={16} aria-hidden="true" />Ngân hàng bài tập</button>
         {onOpenTutor && <button onClick={onOpenTutor} className="nav-link"><Bot size={16} aria-hidden="true" />Trợ lý DSA</button>}
+        {onOpenCurriPath && <button onClick={onOpenCurriPath} className="nav-link"><GitBranch size={16} aria-hidden="true" />Lộ trình CTĐT</button>}
         {onOpenExam && <button onClick={onOpenExam} className="nav-link nav-cta"><ClipboardList size={16} aria-hidden="true" />Làm bài thi</button>}
       </nav>
 

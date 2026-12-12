@@ -1,0 +1,55 @@
+services:
+  codelens-backend:
+    image: codelens-backend:latest
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    ports:
+      - "3001:10000"
+    environment:
+      NODE_ENV: "production"
+      RUNNER: "sandbox"
+      HOST: "0.0.0.0"
+      PORT: "10000"
+      CORS_ORIGINS: "http://localhost:5173,http://127.0.0.1:5173,http://curripath-frontend-1.kiri.local"
+      RUN_TIMEOUT_MS: "15000"
+      JUDGE_TIMEOUT_MS: "5000"
+      JUDGE_TOTAL_TIMEOUT_MS: "60000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:10000/api/v1/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  curripath-api:
+    image: curripath-api:latest
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      CURRIPATH_JWT_SECRET: "${CURRIPATH_JWT_SECRET:-curripath-dev-secret-change-in-prod}"
+      CURRIPATH_DB_PATH: "/app/storage/curripath.db"
+      CORS_ORIGINS: "*"
+    volumes:
+      - curripath_storage:/app/storage
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  frontend:
+    image: curripath-frontend:latest
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    ports:
+      - "5173:80"
+    depends_on:
+      - codelens-backend
+      - curripath-api
+
+volumes:
+  curripath_storage:
