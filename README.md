@@ -190,7 +190,7 @@ AI chỉ hỗ trợ giải thích. Đầu ra và trạng thái thực thi phải
 
 ## CurriPath
 
-CurriPath (lập lộ trình CTĐT) đã được tách sang repo riêng: [DevK4z/curripath](https://github.com/DevK4z/curripath).
+CurriPath (lập lộ trình CTĐT) đã được tách sang repo riêng: [DevK4z/curripath-app](https://github.com/DevK4z/curripath-app).
 
 ## API và cấu hình
 
