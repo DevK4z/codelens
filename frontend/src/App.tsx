@@ -32,9 +32,7 @@ import type { ExamSpec } from './data/exams';
 const ExamMode = lazy(() => import('./components/ExamMode').then(m => ({ default: m.ExamMode })));
 const ExerciseBankModal = lazy(() => import('./components/ExerciseBankModal').then(m => ({ default: m.ExerciseBankModal })));
 const TutorPanel = lazy(() => import('./components/TutorPanel').then(m => ({ default: m.TutorPanel })));
-const CurriPathWorkspace = lazy(() => import('./curripath/CurriPathWorkspace'));
 const loadDemoTraces = () => import('./data/demoTraces');
-const isCurriPathHash = () => ['#ctdt', '#curripath'].includes(window.location.hash.toLowerCase());
 
 function App() {
   const [selectedExercise, setSelectedExercise] = useState<ExerciseItem | null>(() => {
@@ -86,7 +84,6 @@ function App() {
   // Mở lại phòng thi nếu còn phiên thi chưa nộp (ví dụ sau khi tải lại trang).
   // Safe Exam Browser chỉ dùng để thi nên mở thẳng phòng thi.
   const [isExamOpen, setIsExamOpen] = useState(() => hasOpenExam() || isSafeExamBrowser());
-  const [isCurriPathOpen, setIsCurriPathOpen] = useState(isCurriPathHash);
   const [examDraft, setExamDraft] = useState<ExamSpec | null>(null);
   const [theme, setTheme] = useState<ThemeMode>(() => {
     try {
@@ -186,9 +183,6 @@ function App() {
         setIsExamOpen(true);
         return;
       }
-      const ctdt = isCurriPathHash();
-      setIsCurriPathOpen(ctdt); // nút Quay lại của trình duyệt cũng đóng được CurriPath
-      if (ctdt) return;
       const bai = params.get('bai'), mau = params.get('mau');
       if (!bai && !mau) return;
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
@@ -416,7 +410,6 @@ function App() {
   runAction.current = handleRun;
   useEffect(() => {
     const shortcut = (e: KeyboardEvent) => {
-      if (isCurriPathOpen) return; // trình soạn thảo đang bị che, đừng chạy code ngầm
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
         e.preventDefault();
         if (!e.repeat && !isLoading) void runAction.current();
@@ -424,7 +417,7 @@ function App() {
     };
     window.addEventListener('keydown', shortcut);
     return () => window.removeEventListener('keydown', shortcut);
-  }, [isLoading, isCurriPathOpen]);
+  }, [isLoading]);
   const changeMode = (mode: 'run' | 'visualize') => {
     invalidateRun(); setExecutionMode(mode); setTrace([]); setStdout(''); setIsDemo(false);
   };
@@ -441,7 +434,7 @@ function App() {
   const shortcutKey = useRef<(e: KeyboardEvent) => void>(() => {});
   shortcutKey.current = e => {
     const target = e.target as HTMLElement | null;
-    if (!playable || isExamOpen || isCurriPathOpen || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+    if (!playable || isExamOpen || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
     const slider = target instanceof HTMLInputElement && target.type === 'range'; // moves by its own arrow keys
     if (slider ? e.key.startsWith('Arrow') : target?.closest?.('input, textarea, select, [contenteditable=true], .monaco-editor, [role=separator]')) return;
     if (document.querySelector('dialog[open]')) return;
@@ -489,24 +482,6 @@ function App() {
   const counts = useMemo(() => runningCounts(trace, facts), [trace, facts]);
   const prevEvent = currentStep > 0 ? trace[currentStep - 1] : null;
 
-  // Đang thi thì phòng thi luôn được ưu tiên, kể cả khi đường dẫn có #ctdt.
-  if (isCurriPathOpen && !isExamOpen) {
-    return (
-      <LazyBoundary what="Lộ trình CTĐT (CurriPath)" onClose={() => setIsCurriPathOpen(false)}>
-        <CurriPathWorkspace
-          theme={theme}
-          toggleTheme={toggleTheme}
-          onClose={() => {
-            setIsCurriPathOpen(false);
-            if (isCurriPathHash()) {
-              window.history.replaceState(null, '', window.location.pathname + window.location.search);
-            }
-          }}
-        />
-      </LazyBoundary>
-    );
-  }
-
   return (
     <div className={`app-shell text-[var(--text-primary)] ${focusMode ? 'focus-viz' : ''}`}>
       {isExamOpen && <LazyBoundary what="phòng thi" onClose={() => setIsExamOpen(false)}>
@@ -527,7 +502,6 @@ function App() {
         onSelectSample={setPreviewSample}
         onOpenExerciseBank={() => { setBankLoaded(true); setIsExerciseBankOpen(true); }}
         onOpenExam={() => setIsExamOpen(true)}
-        onOpenCurriPath={() => { window.location.hash = 'ctdt'; }}
         onOpenTutor={() => setTutorOpen(open => !open)}
         isBackendAvailable={backendAvailable}
         onCheckConnection={checkConnection}
