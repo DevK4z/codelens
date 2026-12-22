@@ -1,13 +1,10 @@
-# Keep Docker build contexts tiny while supporting backend/, api/, and frontend/ Dockerfiles.
+# Keep Docker build contexts tiny while supporting backend/ and frontend/ Dockerfiles.
 *
 !backend/package.json
 !backend/package-lock.json
 !backend/tsconfig.json
 !backend/src
 !runner
-!core
-!api
-!data
 !frontend
 **/node_modules
 **/dist
