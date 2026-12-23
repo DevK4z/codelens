@@ -6,7 +6,7 @@ CodeLens kết hợp trình soạn thảo, dữ liệu đầu vào, bản ghi th
 
 [Website](https://devk4z.github.io/codelens/) · [Báo lỗi](https://github.com/DevK4z/codelens/issues) · [Mã nguồn](https://github.com/DevK4z/codelens)
 
-> **Trạng thái dự án:** đang phát triển. Website GitHub Pages và mã nguồn trên `main` có thể khác phiên bản. Mã nguồn được đối chiếu tại commit `72aa246`: stdout đã có phần xử lý; tích hợp AI chưa hoàn chỉnh; còn lỗi cú pháp và sự không thống nhất của runner cần xử lý trước khi triển khai. Xem [giới hạn hiện tại](#giới-hạn-hiện-tại).
+> **Trạng thái dự án:** đang phát triển. Website GitHub Pages và mã nguồn trên `main` có thể khác phiên bản. Xem [giới hạn hiện tại](#giới-hạn-hiện-tại).
 
 ## Nội dung
 
@@ -21,6 +21,7 @@ CodeLens kết hợp trình soạn thảo, dữ liệu đầu vào, bản ghi th
 - [Kiểm thử](#kiểm-thử)
 - [Giới hạn hiện tại](#giới-hạn-hiện-tại)
 - [Đóng góp](#đóng-góp)
+- [Giấy phép](#giấy-phép)
 
 ## Tính năng
 
@@ -35,7 +36,7 @@ CodeLens kết hợp trình soạn thảo, dữ liệu đầu vào, bản ghi th
 | Giải thích từng bước | Diễn giải sự kiện bằng các quy tắc trong ứng dụng |
 | Console / stdout | Xem đầu ra chương trình và thông báo lỗi |
 | Bài mẫu | Tổng mảng, tìm kiếm nhị phân, sắp xếp nổi bọt, giai thừa |
-| AI giải thích | Có giao diện dự kiến dùng Gemini; phần gọi dịch vụ **chưa được hiện thực đầy đủ** |
+| AI giải thích | Tùy chọn: Gemini diễn giải bước hiện tại bằng API key của người dùng |
 
 ## Cách hoạt động
 
@@ -69,9 +70,9 @@ Frontend sử dụng React, TypeScript, Vite, Tailwind CSS và Monaco Editor. Ba
 
 - Git, Node.js 22.12+ và npm.
 - `g++` hỗ trợ C++17, có trong `PATH` nếu sử dụng LocalRunner.
-- Docker nếu sử dụng DockerRunner. Việc có Docker chưa đủ để xác nhận sandbox hoạt động; xem giới hạn bên dưới.
+- Docker nếu sử dụng DockerRunner. Cần build image `codelens-sandbox` trước khi chạy.
 
-> Các lệnh dưới đây mô tả quy trình của dự án. Phiên bản được đối chiếu còn lỗi mã nguồn cần sửa; nếu build thất bại, xem mục giới hạn thay vì bỏ qua kiểm tra.
+> `npm test` và chế độ local cần GCC thật (có `bits/stdc++.h`). Trên macOS, `g++` mặc định là Apple Clang nên các test dùng header này sẽ lỗi.
 
 ```bash
 git clone https://github.com/DevK4z/codelens.git
@@ -160,33 +161,20 @@ STDOUT mong đợi:
 - API trả đầu ra tổng trong trường `stdout`.
 - Trong khi xem trace, `App.tsx` lấy stdout của bước hiện tại; nếu không có snapshot, ứng dụng ghép những sự kiện stdout đến bước đó.
 - `ConsolePanel` giữ khoảng trắng và xuống dòng để hiển thị kết quả.
-- Khi có lỗi biên dịch hoặc runtime, Console hiện ưu tiên lỗi đó. Giao diện hiện chưa bảo đảm hiển thị đồng thời stdout trước lỗi và thông báo lỗi.
+- Khi có lỗi biên dịch hoặc runtime, Console hiển thị thông báo lỗi cùng với stdout đã có.
 - Không có lệnh in thì Console có thể hiển thị “Không có dữ liệu đầu ra”; điều này không tự động có nghĩa chương trình bị lỗi.
 
 Theo dõi đầy đủ mọi cách xuất dữ liệu trong C++ nằm ngoài phạm vi đã xác nhận. Hãy đối chiếu stdout thực tế khi dùng cú pháp ngoài các bài mẫu.
 
 ## AI hỗ trợ học thuật toán
 
-### Trạng thái hiện tại
+Trong phần giải thích từng bước, mục **Giải thích dễ hơn bằng AI** nhờ Gemini diễn giải lại bước hiện tại. Tính năng này là tùy chọn:
 
-`ExplanationPanel.tsx` đã có giao diện **AI Giải thích**, ô nhập Gemini API key và các vùng kết quả: tổng quan, độ phức tạp, phân tích chi tiết. Giao diện dự kiến chuyển `code` và `stdout` vào `explainCodeWithAI`.
+- Người dùng nhập Gemini API key của mình. Key chỉ giữ trong bộ nhớ của mục này, không lưu trên máy.
+- Chỉ khi nhấn **Hỏi AI về bước này**, đoạn code quanh dòng hiện tại và tóm tắt bước mới được gửi đến Google Gemini. Có thể phát sinh phí theo tài khoản Google.
+- Phần giải thích theo quy tắc hoạt động độc lập, không cần AI.
 
-Tuy nhiên, [`frontend/src/engine/ai.ts`](frontend/src/engine/ai.ts) đang trống tại phiên bản đối chiếu. Hàm `explainCodeWithAI` và kiểu `AIExplanationResult` chưa được cung cấp. Vì vậy **chưa thể kích hoạt AI chỉ bằng cách nhập API key**, và các import liên quan cần được hoàn thiện để build.
-
-Mục giải thích từng bước dựa trên `generateExplanation` là chức năng theo quy tắc, độc lập với dịch vụ AI.
-
-### Hướng hoàn thiện
-
-- [ ] Hiện thực API giải thích và kiểm tra định dạng phản hồi.
-- [ ] Giải thích thuật toán, stdout, độ phức tạp thời gian và bộ nhớ dựa trên code được gửi.
-- [ ] Thêm timeout, thông báo lỗi và ngăn kết quả cũ ghi đè sau khi code thay đổi.
-- [ ] Dùng backend quản lý khóa dịch vụ khi triển khai công khai; không nhúng khóa vào frontend.
-- [ ] Cho người dùng biết code và stdout nào sẽ được gửi đến dịch vụ AI.
-- [ ] Bổ sung kiểm thử cho lỗi dịch vụ, phản hồi không hợp lệ và các kết luận sai.
-
-Giao diện hiện lưu khóa dưới tên `gemini_api_key` trong `localStorage`; đây không phải kho bí mật an toàn cho khóa dịch vụ dùng chung. Thiết kế này cần được xem xét trước khi hoàn thiện tích hợp.
-
-AI chỉ hỗ trợ giải thích. Đầu ra và trạng thái thực thi phải lấy từ runner; không dùng câu trả lời AI thay thế trace hoặc làm bằng chứng chương trình đúng.
+AI chỉ hỗ trợ giải thích. Đầu ra và trạng thái thực thi lấy từ runner; không dùng câu trả lời AI thay thế trace hoặc làm bằng chứng chương trình đúng.
 
 ## CurriPath
 
@@ -312,7 +300,7 @@ Production cần Docker daemon và image `codelens-sandbox`. Workflow hiện bui
 docker build -t codelens-sandbox ./runner
 ```
 
-**Cần thống nhất giao thức trước khi dùng:** DockerRunner hiện gửi JSON chứa `code` và `stdin`, nhưng `runner/run.sh` đọc toàn bộ stdin như mã C++ thuần. Build image thành công chưa xác nhận chạy code thành công.
+DockerRunner gửi một payload JSON (mã, stdin, ngôn ngữ, chuẩn) cho `runner/run.sh`. Sau khi sửa `runner/`, cần build lại image.
 
 Không chuyển API công khai sang LocalRunner để vượt lỗi Docker. Cần kiểm chứng cách ly, giới hạn tài nguyên và dọn container trước khi nhận code không tin cậy.
 
@@ -325,8 +313,8 @@ Không chuyển API công khai sang LocalRunner để vượt lỗi Docker. Cầ
 | HTTP 404 | URL có đúng tiền tố `/api` và route không? |
 | Không fetch được | Backend có chạy không, HTTPS, URL và CORS; không mặc định mọi lỗi là CORS |
 | HTTP 503 từ health | Docker daemon và image `codelens-sandbox` trên máy backend |
-| Health thành công nhưng không chạy được code | Giao thức DockerRunner/script, compiler và phản hồi `POST /api/v1/runs` |
-| AI không hoạt động | Module AI chưa hoàn thiện; nhập key không giải quyết được phần thiếu code |
+| Health thành công nhưng không chạy được code | Image `codelens-sandbox` đã build lại chưa, compiler và phản hồi `POST /api/v1/runs` |
+| AI không hoạt động | Gemini API key, tên model và hạn mức của tài khoản Google |
 
 ## Kiểm thử
 
@@ -376,27 +364,21 @@ Các lệnh trên là hướng dẫn kiểm tra, không phải tuyên bố phiê
 
 ## Giới hạn hiện tại
 
-- **Lỗi build đang thấy trong mã nguồn:** `backend/src/server.ts`, `frontend/src/engine/api.ts` và `ExplanationPanel.tsx` có chuỗi/template bị hỏng; `App.tsx` còn sử dụng kết quả boolean trong khi `healthCheck` khai báo trả `void`. Cần sửa trước khi phát hành.
-- **AI chưa hoàn chỉnh:** file `ai.ts` trống dù giao diện đã import hàm và kiểu từ file này.
-- **Docker chưa được xác nhận end-to-end:** giao thức đầu vào giữa runner và script đang không khớp.
-- Parser/instrumentation hỗ trợ một tập con C++, không phải toàn bộ ngôn ngữ và STL. Trace ngoài phạm vi đã kiểm thử có thể không đầy đủ.
-- LocalRunner mặc định giới hạn chạy 5 giây và bộ đệm output 10 MiB; instrumentation có giới hạn bước. Không diễn giải các giới hạn này thành bảo đảm cách ly an toàn hoặc chống mọi vòng lặp vô hạn.
-- Console hiện ưu tiên lỗi thay vì hiển thị đồng thời lỗi và stdout trước lỗi.
+- Parser/instrumentation của chế độ trực quan hóa hỗ trợ một tập con C++, không phải toàn bộ ngôn ngữ và STL. Xem [phạm vi trực quan hóa](docs/visualization-support.md).
+- LocalRunner chỉ dành cho code tin cậy trên máy phát triển. Các giới hạn thời gian, output và số bước không phải bảo đảm cách ly.
+- Phòng thi chạy phía trình duyệt: test ẩn nằm trong bundle và biện pháp chống gian lận chỉ mang tính ngăn chặn.
 
 ### Lộ trình
 
-- [ ] Sửa lỗi build và thống nhất hợp đồng health check.
-- [ ] Thống nhất DockerRunner với script sandbox, kiểm thử thực thi end-to-end.
-- [ ] Hoàn thiện stdout theo bước và hiển thị stdout cùng lỗi runtime.
-- [ ] Hoàn thiện AI giải thích với cách quản lý khóa phù hợp.
-- [ ] Bổ sung kiểm thử giao diện desktop/mobile và luồng kết nối lại.
-- [ ] Mở rộng trực quan hóa cây, đồ thị và bảng quy hoạch động khi có trace tương ứng.
+- [ ] Mở rộng tập cú pháp C++ và STL có thể trực quan hóa.
+- [ ] Mở rộng trực quan hóa cây, đồ thị và bảng quy hoạch động.
+- [ ] Bổ sung kiểm thử giao diện mobile và luồng kết nối lại.
 
 ## Đóng góp
 
 Tạo nhánh riêng, mô tả vấn đề và gửi pull request với thay đổi có thể kiểm chứng. Khi báo lỗi thực thi, hãy kèm đoạn C++ tối giản, stdin, kết quả mong đợi, kết quả thực tế và thông báo lỗi. Không đưa API key hoặc dữ liệu riêng tư vào issue, log hay commit.
 
-README này mô tả những gì mã nguồn thể hiện và các phần còn thiếu; không xác nhận trạng thái hoạt động của backend hay website đang triển khai.
+README này mô tả những gì mã nguồn thể hiện; không xác nhận trạng thái hoạt động của backend hay website đang triển khai.
 
 
 ### Khắc phục lỗi thiếu máy chủ chạy code
@@ -466,3 +448,7 @@ CI đặt `TEST_DOCKER=1` để kiểm tra cùng bộ fixtures qua DockerRunner 
 - Mẫu dùng GNU++17. Code/input hợp lệ trong ghi chú; mẫu quay lui có thể chạm giới hạn trace. Biên dịch được không có nghĩa mọi cấu trúc dữ liệu đều có hình trực quan chuyên biệt.
 
 Kiểm tra thư viện: `python3 scripts/check-exercise-samples.py` (cần g++). Script biên dịch toàn bộ mẫu, so output và kiểm tra thêm biên/biến thể quan trọng. `npm --prefix frontend test` kiểm tra cả luồng xem/thử/khôi phục code và trường hợp bộ nhớ trình duyệt đầy.
+
+## Giấy phép
+
+CodeLens được phát hành theo [giấy phép MIT](LICENSE).
