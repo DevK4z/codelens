@@ -137,7 +137,7 @@ Nút **Kiểm tra** cạnh nút Chạy chấm code như một trang lập trình
 
 Một cách sửa chỉ được đưa ra sau khi code đã sửa qua hết test ban đầu và một bộ test mới (nếu bài có sinh test). Đây vẫn là kết quả chạy test, không phải chứng minh code đúng.
 
-**Bài trong ngân hàng** dùng code mẫu để tính đáp án. Bài không đọc input chỉ có một test; hai mục `L3.1-09` và `L4-05` không chấm được và ứng dụng nói rõ lý do. **Code tự do** cần bạn cung cấp nguồn đáp án: một code chắc chắn đúng (có thể chậm) cùng mẫu input, hoặc một input kèm đáp án. Mẫu input, ví dụ:
+**Bài trong ngân hàng** dùng code mẫu để tính đáp án, và chỉ yêu cầu in kết quả cuối cùng, một lần. Nếu kết quả đã đúng nhưng code còn in thêm các bước trung gian, ứng dụng nói rõ và chỉ ra lệnh in cần bỏ hoặc dời ra sau vòng lặp. Bài không đọc input chỉ có một test; hai mục `L3.1-09` và `L4-05` không chấm được và ứng dụng nói rõ lý do. **Code tự do** cần bạn cung cấp nguồn đáp án: một code chắc chắn đúng (có thể chậm) cùng mẫu input, hoặc một input kèm đáp án. Mẫu input, ví dụ:
 
 ```text
 {n:1..8}

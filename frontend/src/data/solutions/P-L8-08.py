@@ -3,7 +3,6 @@ import sys
 data = list(map(int, sys.stdin.read().split()))
 n = data[0]
 a = data[1:1 + n]
-out = []
 width = 1
 while width < n:
     merged = []
@@ -19,6 +18,5 @@ while width < n:
                 i += 1
         merged += a[i:mid] + a[j:hi]
     a = merged
-    out.append(' '.join(map(str, a)))
     width *= 2
-print('\n'.join(out))
+print(' '.join(map(str, a)))

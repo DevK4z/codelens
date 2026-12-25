@@ -14,7 +14,7 @@ const unique = (r: Rng, n: number, lo: number, hi: number) => {
   return [...seen];
 };
 const array = (min: number, max: number, lo: number, hi: number): Gen => (r, k) => { const n = upto(k, min, max); return `${n}\n${list(r, n, lo, hi).join(' ')}`; };
-// Step-by-step sorts print every pass, so equal keys would punish an equally valid tie-break.
+// A search tree skips keys it already has, so these are all different.
 const distinctArray = (min: number, max = 8): Gen => (r, k) => { const n = upto(k, min, max); return `${n}\n${unique(r, n, 1, 60).join(' ')}`; };
 const number = (lo: number, hi: number, big: number[] = []): Gen => (r, k) => String(k <= Math.min(hi - lo, 7) ? lo + k : big[k - 8] ?? r.int(lo, hi));
 const pairOf = (f: (r: Rng, k: number) => [number, number]): Gen => (r, k) => f(r, k).join(' ');
@@ -73,7 +73,7 @@ const menu: Gen = (r, k) => {
 };
 const digits = (r: Rng, n: number, max: number) => list(r, n, 1, max).join('');
 
-const passes: ExerciseCheck = { gen: distinctArray(2) };
+const sorting: ExerciseCheck = { gen: array(1, 8, -9, 30) };
 const bst: ExerciseCheck = { gen: distinctArray(1, 7) };
 
 export const EXERCISE_CHECKS: Record<string, ExerciseCheck> = {
@@ -118,21 +118,18 @@ export const EXERCISE_CHECKS: Record<string, ExerciseCheck> = {
   'L4-01': { gen: menu },
   'L4-05': { skip: 'Đề để bạn tự chọn dữ liệu nên không có một đáp án chung để so.' },
   'L5-01': { gen: pushPop },
-  'L5-04': { ...passes, checker: LAST_LINE },
+  'L5-04': sorting,
   'L5-05': { gen: pairOf((r, k) => [k === 0 ? 0 : r.int(1, 1000), k < 6 ? 2 : r.int(2, 36)]) },
   'L5-07': { gen: postfix },
   'L5-08': { gen: infix('+-*/') },
   'L5-09': { gen: infix('+-*/^') },
   'L5-10': { gen: pushPop },
   'L6-07': bst, 'L6-08': bst, 'L6-13': bst,
-  'L7-01': passes, 'L7-02': passes, 'L7-03': passes, 'L7-04': passes, 'L7-05': passes, 'L7-06': passes,
-  'L7-07': passes, 'L7-08': passes, 'L7-09': passes, 'L7-10': passes, 'L7-11': passes, 'L7-12': passes,
-  'L8-02': passes, 'L8-03': passes, 'L8-04': passes, 'L8-05': passes,
-  'L8-06': { checker: { ...LAST_LINE, note: 'Thứ tự hai bên pivot tùy cách phân hoạch nên chỉ so dòng cuối.' } },
-  'L8-07': { ...passes, checker: LAST_LINE },
-  'L8-08': { ...passes, checker: LAST_LINE },
-  'L8-09': { ...passes, checker: LAST_LINE },
-  'L8-10': { ...passes, checker: LAST_LINE },
+  'L7-01': sorting, 'L7-02': sorting, 'L7-03': sorting, 'L7-04': sorting, 'L7-05': sorting, 'L7-06': sorting,
+  'L7-07': sorting, 'L7-08': sorting, 'L7-09': sorting, 'L7-10': sorting, 'L7-11': sorting, 'L7-12': sorting,
+  'L8-02': sorting, 'L8-03': sorting, 'L8-04': sorting, 'L8-05': sorting,
+  'L8-06': { checker: LAST_LINE },
+  'L8-07': sorting, 'L8-08': sorting, 'L8-09': sorting, 'L8-10': sorting,
   'L9-01': { gen: drop(20) },
   'L9-02': { gen: (r, k) => { const a = unique(r, upto(k, 1, 8), 1, 60); return `${a.length}\n${a.join(' ')}\n${r.chance(0.7) ? r.pick(a) : r.int(1, 60)}`; } },
   'L9-03': { gen: number(1, 30) },

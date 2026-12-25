@@ -3,12 +3,13 @@
 // (see driver.ts), so hundreds can be tried in a single request. An edit is only ever suggested
 // after the edited source, as plain C++, passes every test.
 import { JUNK, SWITCH } from './driver.ts';
+import { printEdits } from './prints.ts';
 
 export type EditKind =
   | 'bound' | 'compare' | 'equality' | 'assign-in-condition' | 'logic' | 'arithmetic' | 'accumulate' | 'step'
   | 'initial' | 'uninitialized' | 'reset' | 'index' | 'index-variable' | 'index-swap' | 'assigned-value'
   | 'return-value' | 'literal' | 'minmax' | 'negate' | 'real-division' | 'prompt' | 'spelling' | 'separator'
-  | 'overflow' | 'array-size' | 'child' | 'link' | 'null-check' | 'argument' | 'base-case';
+  | 'overflow' | 'array-size' | 'child' | 'link' | 'null-check' | 'argument' | 'base-case' | 'extra-print';
 
 /** Replaces source[start, end) with text. */
 export interface Patch { start: number; end: number; text: string }
@@ -59,7 +60,7 @@ const PREC: Record<string, number> = {
 };
 const EDIT_LIMIT = 700;
 
-class Source {
+export class Source {
   readonly tokens: Token[];
   readonly match: number[] = [];
   readonly inType: boolean[] = [];
@@ -155,11 +156,19 @@ export function nudge(text: string, by: 1 | -1): string {
   return `${/[<>=&|?]/.test(e) ? `(${e})` : e} ${by > 0 ? '+' : '-'} 1`;
 }
 
-interface Declared { name: string; at: number; init?: [number, number]; scopeEnd: number; type: string; array: boolean }
+export interface Declared { name: string; at: number; init?: [number, number]; scopeEnd: number; type: string; array: boolean }
+
+export interface Loop { at: number; vars: string[]; bodyStart: number; end: number; braced: boolean }
 
 /** A stretch of tokens and what may stand there instead. `raw` text is inserted without a ternary. */
 interface Slot { from: number; to: number; id: number; alt: string }
-interface Raw { offset: number; end: number; text: (on: string) => string; id: number }
+export interface Raw {
+  offset: number; end: number; text: (on: string) => string; id: number;
+  /** The readable change, when it is not simply `text` without a switch; null when another part shows it. */
+  shown?: Patch | null;
+  /** Where a brace this opens is closed again, so that nested ones open in the right order. Infinity closes one. */
+  reach?: number;
+}
 
 const PAIRED: Record<string, string> = { left: 'right', right: 'left', prev: 'next', next: 'prev', l: 'r', r: 'l', lc: 'rc', rc: 'lc', trai: 'phai', phai: 'trai' };
 
@@ -169,7 +178,7 @@ export function buildEdits(code: string, hints: { expected: string } = { expecte
   const src = new Source(code), t = src.tokens, edits: Edit[] = [], slots: Slot[] = [], raws: Raw[] = [];
   const seen = new Set<string>();
   const add = (kind: EditKind, rank: number, at: number, list: { from: number; to: number; alt: string; shown?: Patch }[], name?: string, extra: Raw[] = []): Edit | undefined => {
-    const patches = [...list.map(s => s.shown ?? { start: t[s.from].start, end: t[s.to].end, text: s.alt }), ...extra.map(r => ({ start: r.offset, end: r.end, text: r.text('') }))];
+    const patches = [...list.map(s => s.shown ?? { start: t[s.from].start, end: t[s.to].end, text: s.alt }), ...extra.flatMap(r => r.shown === null ? [] : [r.shown ?? { start: r.offset, end: r.end, text: r.text('') }])];
     const key = JSON.stringify(patches);
     if (seen.has(key) || patches.every(p => code.slice(p.start, p.end).trim() === p.text.trim())) return undefined;
     seen.add(key);
@@ -215,7 +224,6 @@ export function buildEdits(code: string, hints: { expected: string } = { expecte
   t.forEach((tok, i) => { if (tok.text === '[' && /^(auto|&|&&)$/.test(t[i - 1]?.text ?? '') && t[statementStart(i)]?.text === 'auto') declarators.add(i); }); // auto [x, y] = …
   const isNumeric = (d: Declared) => !d.array && d.type.trim().split(/\s+/).every(w => NUMERIC.has(w));
 
-  interface Loop { at: number; vars: string[]; bodyStart: number; end: number; braced: boolean }
   const loops: Loop[] = [];
   t.forEach((tok, i) => {
     if (!/^(for|while)$/.test(tok.text) || t[i + 1]?.text !== '(') return;
@@ -423,6 +431,9 @@ export function buildEdits(code: string, hints: { expected: string } = { expecte
   if (promptStrings.length) add('prompt', 0, promptStrings[0], promptStrings.map(i => ({ from: i, to: i, alt: '""' })));
   for (const i of t.keys()) if (t[i].kind === 'str' && src.scope[i] === 'body' && coutStatement(i) && /[A-Za-zÀ-ỹ:=]/.test(t[i].text) && !promptStrings.includes(i)) add('prompt', 6, i, [{ from: i, to: i, alt: /\\n/.test(t[i].text) ? '"\\n"' : '""' }]);
 
+  // Printing too much: after every pass, in every recursive call, the same answer twice.
+  for (const e of printEdits({ src, declared, loops, functions, structs, types: TYPES, chainStart })) add('extra-print', e.rank, e.at, [], undefined, e.raws);
+
   // Starting values, forgotten initialisation, and totals that are not reset for each round.
   for (const d of declared) {
     if (!isNumeric(d) || frozen(d.at)) continue;
@@ -468,7 +479,9 @@ export function buildEdits(code: string, hints: { expected: string } = { expecte
     const groups = new Map<string, Slot[]>();
     for (const s of slots) if (live(s.id)) { const key = `${t[s.from].start}:${t[s.to].end}`; groups.set(key, [...(groups.get(key) ?? []), s]); }
     const spans = [...groups].map(([key, list]) => { const [start, end] = key.split(':').map(Number); return { start, end, list }; }).sort((a, b) => a.start - b.start || b.end - a.end);
-    const inserts = raws.filter(r => live(r.id)).sort((a, b) => a.offset - b.offset);
+    // At one offset: closing braces, plain insertions, then opening braces from the widest to the narrowest.
+    const reach = (r: Raw) => Math.min(r.reach ?? code.length + 1, code.length + 2);
+    const inserts = raws.filter(r => live(r.id)).sort((a, b) => a.offset - b.offset || reach(b) - reach(a));
     let s = 0, r = 0;
     const emit = (from: number, to: number): string => {
       let out = '', at = from;

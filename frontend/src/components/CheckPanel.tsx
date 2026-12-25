@@ -6,7 +6,7 @@ import { executeCodePatiently } from '../engine/api';
 import { prepareTrace } from '../engine/compact';
 import type { TraceEvent } from '../engine/types';
 import { findIssues } from '../tutor/analysis';
-import { adviceFor, changedLines, describeFailure, easiestFailure, failurePattern, firstDivergence, functionAt, type Divergence } from '../check/guide';
+import { adviceFor, applied, changedLines, describeFailure, easiestFailure, failurePattern, firstDivergence, functionAt, tidied, type Divergence } from '../check/guide';
 import { CompileError, type Fix, type TestResult } from '../check/repair';
 import { check, problemChecker, repair, SetupError, unavailableReason, type Problem, type Standard } from '../check/session';
 import { guessTemplate, TEMPLATE_HELP } from '../check/template';
@@ -32,6 +32,7 @@ export interface CheckPanelProps {
 }
 
 const SETUP_KEY = 'codelens.check-setup.v1';
+const MAX_CHANGES = 14;
 interface Setup { template: string; reference: string; input: string; expected: string }
 const readSetup = (): Setup | null => { try { const s = JSON.parse(localStorage.getItem(SETUP_KEY) ?? 'null'); return s && ['template', 'reference', 'input', 'expected'].every(k => typeof s[k] === 'string') ? s : null; } catch { return null; } };
 
@@ -133,11 +134,12 @@ export function CheckPanel({ request, code, stdin, standard, exercise, trace, tr
   }, [exerciseId]);
 
   const onScreen = !!failing && traceCode === checked && traceStdin === failing.input;
+  const onlyPrints = search.state === 'found' && search.fix.edits.every(e => e.kind === 'extra-print');
   const divergence: Divergence | undefined = useMemo(() =>
-    fixedTrace && failing && onScreen && fixedTrace.stdin === failing.input ? firstDivergence(trace, fixedTrace.trace) : undefined, [fixedTrace, trace, failing, onScreen]);
+    fixedTrace && failing && onScreen && fixedTrace.stdin === failing.input ? firstDivergence(trace, fixedTrace.trace, onlyPrints) : undefined, [fixedTrace, trace, failing, onScreen, onlyPrints]);
   const issues = useMemo(() => onScreen && search.state === 'missing' ? findIssues(trace, checked, {}).slice(0, 3) : [], [onScreen, search.state, trace, checked]);
 
-  const apply = (fix: Fix) => { setUndo({ before: checked, after: fix.code }); onChangeCode(fix.code); void start(fix.code); };
+  const apply = (fix: Fix) => { const after = applied(checked, fix.code); setUndo({ before: checked, after }); onChangeCode(after); void start(after); };
   const revert = () => { if (!undo) return; run.current++; onChangeCode(undo.before); setUndo(null); setStatus({ phase: 'idle' }); setResults([]); setSearch({ state: 'none' }); };
 
   const test = results[picked];
@@ -227,7 +229,7 @@ function Guide({ search, level, setLevel, code, results, divergence, onJump, app
     return <div className="check-guide">
       <h3><Lightbulb size={15} aria-hidden="true" />Hướng dẫn sửa trên chính code của bạn</h3>
       {cause}
-      <p>Cách làm của bạn dùng được, không cần viết lại. {many ? `Có ${edits.length} chỗ cần sửa` : 'Chỉ có một chỗ cần sửa'}{places.length ? <>, trong hàm {places.map((p, i) => <span key={p}>{i > 0 && ' và '}<code>{p}</code></span>)}</> : null}: <b>{[...new Set(edits.map(e => adviceFor(e).topic))].join('; ')}</b>.</p>
+      <p>Cách làm của bạn dùng được, không cần viết lại. {many ? `Có ${edits.length} lỗi cần sửa` : 'Chỉ có một lỗi cần sửa'}{places.length ? <>, trong hàm {places.map((p, i) => <span key={p}>{i > 0 && ' và '}<code>{p}</code></span>)}</> : null}: <b>{[...new Set(edits.map(e => adviceFor(e).topic))].join('; ')}</b>.</p>
       {level >= 1 && <ol className="check-steps">{edits.map(e => <li key={e.id + e.kind}>
         <span>Dòng {e.line}: <code>{lines[e.line - 1]?.trim()}</code>{e.name && ['reset', 'initial', 'uninitialized'].includes(e.kind) && <> — biến <code>{e.name}</code></>}</span>
         <p>{adviceFor(e).ask}</p>
@@ -236,10 +238,11 @@ function Guide({ search, level, setLevel, code, results, divergence, onJump, app
         Với input này, từ bước {divergence.step + 1} (dòng {divergence.line}) code của bạn bắt đầu đi khác bản đúng{divergence.name ? <>: <code>{divergence.name}</code> đang là <b>{divergence.mine}</b>, đúng ra là <b>{divergence.fixed}</b></> : null}. {jump(divergence.step, 'Xem bước này')}
       </p>}
       {level >= 2 && <>
-        <div className="check-diff" aria-label="Thay đổi cần làm">{changes.slice(0, 8).map(c => <div key={c.line}>
+        <div className="check-diff" aria-label="Thay đổi cần làm">{changes.slice(0, MAX_CHANGES).map(c => <div key={c.line}>
           <pre className="is-old"><span>{c.line} −</span>{c.before.trim()}</pre>
-          <pre className="is-new"><span>{c.line} +</span>{c.after.trim()}</pre>
-        </div>)}{changes.length > 8 && <p>… và {changes.length - 8} dòng khác tương tự.</p>}</div>
+          {tidied(c.before, c.after).map((text, k) => <pre key={k} className="is-new"><span>{k ? '' : c.line} +</span>{text.trim()}</pre>)}
+        </div>)}{changes.length > MAX_CHANGES && <p>… và {changes.length - MAX_CHANGES} dòng khác tương tự.</p>}</div>
+        {changes.some(c => !c.after.trim()) && <p>Dòng chỉ có dấu − là dòng cần xóa.</p>}
         {[...new Set(edits.map(e => adviceFor(e).why))].map(why => <p key={why}>{why}</p>)}
         {results.length < 5 && <p>Chỉ có {results.length} test để thử, nên cách sửa này mới khớp với {results.length === 1 ? 'test đó' : 'các test đó'}. Hãy đối chiếu lại với đề trước khi dùng.</p>}
       </>}

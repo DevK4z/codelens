@@ -12,7 +12,7 @@ import { rng } from './src/check/random.ts';
 import { applyPatches, buildEdits } from './src/check/mutants.ts';
 import { CompileError, findFix, grade, rejectedEdits, repairTests, runAll, type Runner, type TestResult } from './src/check/repair.ts';
 import { batchInput, parseBatch, wrapProgram } from './src/check/driver.ts';
-import { changedLines, describeFailure, failurePattern, firstDivergence, functionAt } from './src/check/guide.ts';
+import { applied, changedLines, describeFailure, failurePattern, firstDivergence, functionAt } from './src/check/guide.ts';
 import type { TraceEvent } from './src/engine/types.ts';
 
 // ---------- A runner on the local compiler, standing in for the backend ----------
@@ -107,6 +107,14 @@ test('the first difference is described by what went wrong', () => {
   assert.match(describeFailure(result), /giá trị thứ 2: cần "2" nhưng bạn in "5"/);
 });
 
+test('a right answer below lines nobody asked for is called that', () => {
+  const steps = firstDifference('1 2 3', '3 1 2 \n1 3 2 \n1 2 3 \n');
+  assert.deepEqual([steps.kind, steps.lines, steps.actual], ['steps', 2, '3 1 2']);
+  assert.equal(firstDifference('1 2 3', '1 2 3\n1 2 3').kind, 'steps', 'the same answer twice');
+  assert.equal(firstDifference('1 2 3', '3 1 2\n1 3 2').kind, 'value', 'the last line is wrong too');
+  assert.match(describeFailure({ input: '3', expected: '1 2 3', actual: '3 1 2\n1 2 3', verdict: 'wrong_answer' }), /in thêm 1 dòng trước đó, bắt đầu từ "3 1 2"/);
+});
+
 test('a property shared only by failing tests is named', () => {
   const make = (input: string, ok: boolean): TestResult => ({ input, expected: '1', actual: '0', verdict: ok ? 'accepted' : 'wrong_answer' });
   assert.equal(failurePattern([make('2\n-4 -5', false), make('3\n-1 -2 -3', false), make('2\n-4 5', true), make('2\n4 5', true)]), 'mọi số trong dãy đều âm');
@@ -128,6 +136,7 @@ test('a different cell and a different path are both reported', () => {
   const start = at(1, { a: [1, 2] });
   assert.equal(firstDivergence([start, at(2, { a: [1, 9] })], [start, at(2, { a: [1, 3] })])?.name, 'a[1]');
   assert.deepEqual(firstDivergence([start, at(2, {}), at(5, {})], [start, at(2, {}), at(3, {})]), { step: 1, line: 2 });
+  assert.deepEqual(firstDivergence([start, at(2, {}), at(5, {})], [start, at(2, {}), at(3, {})], true), { step: 2, line: 5 }, 'an extra step is named itself');
   assert.equal(firstDivergence([start], [start]), undefined);
   assert.equal(firstDivergence([at(1, { p: '0x7ff1' })], [at(1, { p: '0x7ff9' })]), undefined);
 });
@@ -136,6 +145,20 @@ test('a different cell and a different path are both reported', () => {
 test('no edit adds or removes a line', () => {
   for (const [id, { code }] of Object.entries(EXERCISE_SOLUTIONS)) for (const edit of buildEdits(code).edits)
     assert.equal(applyPatches(code, edit.patches).split('\n').length, code.split('\n').length, `${id} ${edit.kind}`);
+});
+
+test('an applied fix leaves no empty line behind and gives a moved statement its own', () => {
+  assert.equal(applied('a;\n\n  print();\nb;', 'a;\n\n\nb;'), 'a;\n\nb;');
+  assert.equal(applied('{\n    print();\n  }\nb;', '{\n\n  } if (x)\v    print();\nb;'), '{\n  }\n  if (x)\n      print();\nb;');
+});
+
+test('removing a print statement keeps what the printed call does', () => {
+  const code = `${HEAD}int st[9], top = -1;\nint pop() { return st[top--]; }\nint size() { return top + 1; }\nint main() {\n    st[++top] = 4;\n    cout << "pop " << pop() << endl; // bỏ\n    if (pop() > 0) cout << "A"; else cout << "B";\n    cout << size() << endl;\n    cout << "xong";\n}`;
+  const texts = buildEdits(code).edits.filter(e => e.kind === 'extra-print').map(e => applyPatches(code, e.patches).split('\n'));
+  const line = (n: number) => new Set(texts.map(x => x[n - 1].trim()));
+  assert.ok(line(8).has('pop(); // bỏ') && !line(8).has(''), [...line(8)].join(' | '));
+  assert.ok(line(9).has('pop();') && !line(9).has(''), [...line(9)].join(' | '));
+  assert.ok(line(10).has(''), 'size() only looks, so the whole line can go');
 });
 
 test('strings, comments and preprocessor lines are left alone', () => {
@@ -212,6 +235,28 @@ for (const { name, id, code, line, after } of mistakes) test(`finds the fix in t
   assert.ok(fix, 'no fix found');
   assert.ok(changedLines(code, fix.code).some(c => c.line === line && after.test(c.after)), fix.code);
   assert.ok((await gradeExercise(id, fix.code)).every(r => r.verdict === 'accepted'));
+});
+
+// Written for the old statements, which asked for every step.
+const SHOW = 'void show(int a[], int n) {\n    for (int i = 0; i < n; i++) cout << a[i] << " ";\n    cout << endl;\n}\n';
+const chatty: { name: string; id: string; code: string; fixed: Record<number, string> }[] = [
+  { name: 'the array after every pass', id: 'L7-01', fixed: { 12: '' },
+    code: `${HEAD}${SHOW}int main() {\n${READ}    for (int i = 0; i < n - 1; i++) { for (int j = i + 1; j < n; j++) if (a[j] < a[i]) swap(a[i], a[j]);\n        show(a, n);\n    }\n    show(a, n);\n}` },
+  { name: 'every pass and no final result', id: 'L7-01', fixed: { 9: '', 10: '} for (int k = 0; k < n; k++) cout << a[k] << " ";' },
+    code: `${HEAD}int main() {\n${READ}    for (int i = 0; i < n - 1; i++) {\n        for (int j = i + 1; j < n; j++) if (a[j] < a[i]) swap(a[i], a[j]);\n        for (int k = 0; k < n; k++) cout << a[k] << " ";\n    }\n}` },
+  { name: 'a queue shown through a copy after every operation', id: 'L5-10', fixed: { 7: 'if (s == "-") { q.pop(); }', 9: '', 10: '', 11: '} auto c = q; while (!c.empty()) { cout << c.front() << " "; c.pop(); }' },
+    code: `#include <bits/stdc++.h>\nusing namespace std;\nint main() {\n    queue<int> q; string s;\n    cout << "front -> rear: ";\n    while (cin >> s) {\n        if (s == "-") { cout << q.front(); q.pop(); }\n        else q.push(stoi(s));\n        auto c = q;\n        while (!c.empty()) { cout << c.front() << " "; c.pop(); }\n    }\n}` },
+  { name: 'a message for every push', id: 'L5-02', fixed: { 6: 'for (int x : {5, 3, 2, 4}) push(x);' },
+    code: `${HEAD}int st[3], top = -1;\nbool push(int x) { if (top == 2) return false; st[++top] = x; return true; }\nint main() {\n    for (int x : {5, 3, 2, 4}) if (push(x)) cout << "PUSH\\n"; else cout << "FULL\\n";\n    while (top >= 0) cout << st[top--] << " ";\n    cout << "EMPTY";\n}` },
+  { name: 'the same result twice in one statement', id: 'L2-02', fixed: { 5: 'cout << f(n) << endl;' },
+    code: `${HEAD}long long f(int n) { return n < 2 ? 1 : n * f(n - 1); }\nint main() { int n; cin >> n;\n    cout << f(n) << endl << f(n) << endl;\n}` },
+];
+for (const { name, id, code, fixed } of chatty) test(`shows what to stop printing: ${name}`, native, async () => {
+  const fix = await fixExercise(id, code);
+  assert.ok(fix, 'no fix found');
+  assert.deepEqual(Object.fromEntries(changedLines(code, fix.code).map(c => [c.line, c.after.trim().replace(/\v/g, ' ')])), fixed);
+  assert.ok(!applied(code, fix.code).includes('\v'));
+  assert.ok((await gradeExercise(id, applied(code, fix.code))).every(r => r.verdict === 'accepted'));
 });
 
 test('two mistakes at once are both found', native, async () => {

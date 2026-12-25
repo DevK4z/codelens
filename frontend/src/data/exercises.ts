@@ -1504,7 +1504,7 @@ export const EXERCISES: ExerciseItem[] = [
       34
     ],
     "kind": "V",
-    "statement": "Cài đặt mergesort1(S) và merge1(S,L,R), chia bằng hai danh sách con, trộn lại S; in trạng thái theo minh họa.",
+    "statement": "Cài đặt mergesort1(S) và merge1(S,L,R), chia bằng hai danh sách con, trộn lại S; theo dõi trạng thái theo minh họa.",
     "source_data": "",
     "notes": "Bản Python dùng pop(0); khi phân tích chi phí phải tính chi phí dịch phần tử, không mặc định thao tác này O(1)."
   },
@@ -1792,7 +1792,7 @@ export const EXERCISES: ExerciseItem[] = [
       75
     ],
     "kind": "G",
-    "statement": "Thêm lệnh in low,high,mid vào bin_search để đếm số vòng lặp.",
+    "statement": "Theo dõi low,high,mid trong bin_search để đếm số vòng lặp.",
     "source_data": "S=[11,17,26,28,37,45,53,59]; x=28 tìm thấy chỉ số 3 sau 1 vòng; x=77 không thấy sau 4 vòng theo nguồn.",
     "notes": ""
   },
@@ -1807,7 +1807,7 @@ export const EXERCISES: ExerciseItem[] = [
       86
     ],
     "kind": "G",
-    "statement": "In low,high,mid để kiểm tra số thao tác trong thuật toán thả trứng nhị phân.",
+    "statement": "Theo dõi low,high,mid để kiểm tra số thao tác trong thuật toán thả trứng nhị phân.",
     "source_data": "height=100; breaking=50 -> tầng an toàn 49, 6 vòng. breaking=51 -> tầng an toàn 50, 7 vòng theo nguồn.",
     "notes": ""
   },

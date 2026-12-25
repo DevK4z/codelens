@@ -16,7 +16,7 @@ EDGE_CASES = {
     'L2-12': [('3\n-1 1 2', 'YES'), ('3\n1 2 4', 'NO')],
     'L3.1-01': [('0', '1'), ('10', '42')],
     'L3.1-02': [('0', '1'), ('10', '42')],
-    'L3.1-03': [('100', '354224848179261915075\n354224848179261915075')],
+    'L3.1-03': [('1', '1'), ('100', '354224848179261915075')],
     'L3.1-05': [('6 20\n10 5 8 4 12 8\n12 14 10 12 6 15', '41\n6 4 2')],
     'L3.1-08': [('3\n1 2 3\n3 2 1', '1')],
     'L3.1-10': [('1919\n9191', '919'), ('111\n222', 'NONE')],
@@ -45,12 +45,13 @@ def check(item):
             result = subprocess.run([str(binary)], input=stdin, capture_output=True, text=True, timeout=5)
             assert result.returncode == 0, f'{key}: {result.stderr}'
             assert normalized(result.stdout) == normalized(expected), f'{key}: {result.stdout!r} != {expected!r}'
-        # Sorting must also handle duplicates, negatives, already sorted and singleton input.
+        # Sorting must also handle duplicates, negatives, already sorted and singleton input,
+        # and print nothing but the sorted values.
         if key.startswith('L7-') or key in ['L5-04','L8-02','L8-03','L8-04','L8-05','L8-07','L8-08','L8-09','L8-10']:
             for values in [[3,-1,3,0], [1,2,3], [7]]:
                 result = subprocess.run([str(binary)], input=f'{len(values)}\n'+ ' '.join(map(str,values)), capture_output=True, text=True, timeout=5)
                 assert result.returncode == 0, key
-                assert list(map(int,result.stdout.strip().splitlines()[-1].split())) == sorted(values), key
+                assert result.stdout.strip() == ' '.join(map(str, sorted(values))), f'{key}: {result.stdout!r}'
     return key
 
 with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
