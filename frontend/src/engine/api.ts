@@ -46,6 +46,31 @@ export function toExecuteResponse(run: Run): ExecuteResponse {
   };
 }
 
+/** The backend refused a run; `code` is the stable problem code and `retryAfter` is in seconds. */
+export class RunRejected extends Error {
+  name = 'RunRejected';
+  readonly status: number;
+  readonly code?: string;
+  readonly retryAfter?: number;
+  constructor(message: string, status: number, code?: string, retryAfter?: number) {
+    super(message);
+    this.status = status; this.code = code; this.retryAfter = retryAfter;
+  }
+}
+
+/** `executeCode`, but waits and tries again when the server is busy or the per-minute limit is reached. */
+export async function executeCodePatiently(code: string, stdin: string, mode: 'visualize' | 'run', standard: 'gnu++17' | 'gnu++20', onWait: (seconds: number, reason: string) => void = () => {}): Promise<ExecuteResponse> {
+  for (let attempt = 1; ; attempt++) {
+    try { return await executeCode(code, stdin, mode, standard); }
+    catch (error) {
+      if (!(error instanceof RunRejected) || attempt >= 4 || (error.status !== 429 && error.code !== 'runner_busy')) throw error;
+      const seconds = Math.min(65, error.retryAfter ?? 5 * attempt);
+      onWait(seconds, error.status === 429 ? 'Đã chạm giới hạn số lần chạy mỗi phút' : 'Máy chủ đang bận');
+      await new Promise(resolve => setTimeout(resolve, seconds * 1000));
+    }
+  }
+}
+
 export async function executeCode(code: string, stdin: string, mode: 'run' | 'visualize' = 'visualize', standard: 'gnu++17' | 'gnu++20' = 'gnu++17'): Promise<ExecuteResponse> {
   assertApiConfigured();
 
@@ -71,7 +96,11 @@ export async function executeCode(code: string, stdin: string, mode: 'run' | 'vi
     }
   }
 
-  if (res.status !== 201) throw new Error(await problemMessage(res));
+  if (res.status !== 201) {
+    const problem = isJson(res) ? await res.clone().json().catch(() => null) : null;
+    const retryAfter = Number(res.headers.get('retry-after'));
+    throw new RunRejected(await problemMessage(res), res.status, problem?.code, retryAfter > 0 ? retryAfter : undefined);
+  }
   if (!isJson(res)) throw new Error('Backend trả về dữ liệu HTML thay vì JSON. Kiểm tra lại cấu hình VITE_API_BASE_URL.');
   const run = await res.json().catch(() => null) as Run | null;
   if (!run || typeof run.id !== 'string' || typeof run.status !== 'string') throw new Error('Phản hồi backend không đúng định dạng run mong đợi.');
