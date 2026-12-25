@@ -11,12 +11,12 @@ export interface ExerciseProblem {
 }
 
 const N_ARRAY = 'Dòng 1: số nguyên n.\nDòng 2: n số nguyên của dãy.';
-const PASSES = 'Dãy sau mỗi lượt của vòng lặp ngoài, mỗi lượt một dòng (n−1 dòng); sau đó in thêm một dòng là dãy kết quả cuối cùng.';
+const SORTED = 'Một dòng: dãy đã sắp xếp tăng dần.';
 const NO_INPUT = 'Không có. Dữ liệu viết sẵn trong chương trình.';
-const PARTITIONS = 'Toàn bộ dãy sau mỗi lần phân hoạch, mỗi lần một dòng; sau đó in thêm một dòng là dãy kết quả cuối cùng.';
+// The visualizer shows every step, so programs only print the answer, once.
+const FINAL_ONLY = 'Chỉ in kết quả cuối cùng, không in các bước trung gian. Muốn đối chiếu từng bước, chạy code ở chế độ Trực quan hóa.';
 const HOARE = 'Phân hoạch một đoạn [l, r]:\n1. pivot = a[(l+r)/2], i = l, j = r.\n2. Tăng i khi a[i] < pivot; giảm j khi a[j] > pivot.\n3. Nếu i ≤ j: đổi chỗ a[i], a[j] rồi i++, j--.\n4. Lặp lại bước 2–3 đến khi i > j.\nSau đó sắp xếp đệ quy [l, j] trước, rồi [i, r].';
 const ROTATED = 'Cây in xoay ngang: nhánh phải ở trên, nhánh trái ở dưới, mỗi mức lùi vào 2 dấu cách.';
-const MERGES = 'Toàn bộ dãy sau mỗi lần trộn, mỗi lần một dòng; sau đó in thêm một dòng là dãy kết quả cuối cùng.';
 const MEETINGS = 'Dòng 1: n.\nDòng 2: n thời điểm bắt đầu.\nDòng 3: n thời điểm kết thúc.';
 
 export const EXERCISE_PROBLEMS: Record<string, ExerciseProblem> = {
@@ -96,8 +96,8 @@ export const EXERCISE_PROBLEMS: Record<string, ExerciseProblem> = {
     input: 'Số nguyên n.', output: 'Số cách.', note: 'Với n gần 400, kết quả vượt long long: cần cộng số lớn.',
   },
   'L3.1-03': {
-    problem: 'Dãy Fibonacci: f(1) = f(2) = 1, f(n) = f(n−1) + f(n−2) với n > 2.\n\nTính f(n) theo hai cách:\na) Lưu bảng: tính f(1), f(2), …, f(n) vào mảng.\nb) Tính luân phiên: chỉ giữ hai giá trị gần nhất.\n\nSo sánh thời gian và bộ nhớ của hai cách với đệ quy thông thường: vì sao đệ quy thường không tính nổi f(100)?',
-    input: 'Số nguyên n (n ≥ 1).', output: 'Hai dòng: kết quả theo cách a và theo cách b.', note: 'f(100) vượt số nguyên 64-bit: cần cộng số lớn.',
+    problem: 'Dãy Fibonacci: f(1) = f(2) = 1, f(n) = f(n−1) + f(n−2) với n > 2.\n\nTính f(n) theo hai cách:\na) Lưu bảng: tính f(1), f(2), …, f(n) vào mảng.\nb) Tính luân phiên: chỉ giữ hai giá trị gần nhất.\n\nHai cách phải cho cùng một kết quả nên chỉ in f(n) một lần. So sánh thời gian và bộ nhớ của hai cách với đệ quy thông thường: vì sao đệ quy thường không tính nổi f(100)?',
+    input: 'Số nguyên n (n ≥ 1).', output: 'Giá trị f(n), in một lần.', note: 'f(100) vượt số nguyên 64-bit: cần cộng số lớn.',
   },
   'L3.1-04': {
     problem: 'Cho dãy n số nguyên. Tìm dãy con tăng nghiêm ngặt dài nhất (LIS): chọn một số phần tử, giữ nguyên thứ tự (không cần đứng liền nhau), sao cho phần tử sau lớn hơn phần tử trước.\n\nLập bảng quy hoạch động và truy vết để in ra dãy con.',
@@ -170,8 +170,8 @@ export const EXERCISE_PROBLEMS: Record<string, ExerciseProblem> = {
     input: 'Các lệnh theo menu trên, kết thúc bằng 0.', output: 'Kết quả của các lệnh 6, 7, 8, 9, 12, mỗi kết quả một dòng.',
   },
   'L4-02': {
-    problem: 'Chuẩn bị cấu trúc cho danh sách liên kết đơn chứa số nguyên:\na) Khai báo struct Node gồm dữ liệu và con trỏ next.\nb) Khai báo struct List gồm hai con trỏ pHead và pTail.\nc) Viết hàm khởi tạo danh sách rỗng.\nd) Viết hàm tạo một nút mới chứa giá trị x.\ne) Trong main: tạo danh sách rỗng và in số nút; sau đó tạo nút chứa 7, đưa vào danh sách và in danh sách.\n\nLàm thêm: sửa Node để chứa thông tin sinh viên (mã số, họ tên, điểm).',
-    input: NO_INPUT, output: 'Dòng 1: số nút của danh sách rỗng.\nDòng 2: danh sách sau khi thêm nút 7.',
+    problem: 'Chuẩn bị cấu trúc cho danh sách liên kết đơn chứa số nguyên:\na) Khai báo struct Node gồm dữ liệu và con trỏ next.\nb) Khai báo struct List gồm hai con trỏ pHead và pTail.\nc) Viết hàm khởi tạo danh sách rỗng.\nd) Viết hàm tạo một nút mới chứa giá trị x.\ne) Trong main: tạo danh sách rỗng, tạo nút chứa 7, đưa nút vào danh sách rồi in danh sách.\n\nLàm thêm: sửa Node để chứa thông tin sinh viên (mã số, họ tên, điểm).',
+    input: NO_INPUT, output: 'Danh sách sau khi thêm nút 7.',
   },
   'L4-03': {
     problem: 'Với danh sách liên kết đơn có pHead và pTail, viết ba hàm:\na) Thêm nút vào đầu danh sách.\nb) Thêm nút vào cuối danh sách.\nc) Thêm nút vào sau nút q cho trước.\n\nXử lý đúng khi danh sách rỗng, khi q = NULL và khi q là nút cuối (phải cập nhật pTail).\n\nKiểm thử trong main: dùng cả ba hàm trên, theo thứ tự bạn chọn, để tạo ra danh sách 1 2 3 4.',
@@ -182,8 +182,8 @@ export const EXERCISE_PROBLEMS: Record<string, ExerciseProblem> = {
     input: NO_INPUT, output: 'Dòng 1: danh sách.\nDòng 2: FOUND hoặc NOT FOUND.',
   },
   'L4-05': {
-    problem: 'Với danh sách liên kết đơn có pHead và pTail, viết các hàm:\na) Xóa nút đầu.\nb) Xóa nút đứng sau nút q.\nc) Xóa nút đầu tiên có khóa k.\nd) Hủy toàn bộ danh sách.\ne) Đếm số nút.\nf) PickHead: tách nút đầu ra khỏi danh sách và trả về con trỏ tới nút đó (không giải phóng).\n\nKiểm thử trong main: tự tạo một danh sách 4–6 nút, gọi lần lượt từng hàm, in danh sách và số nút sau mỗi bước. Cuối cùng hủy danh sách, số nút phải bằng 0.',
-    input: NO_INPUT, output: 'Danh sách và số nút sau các thao tác (tùy danh sách bạn tạo).', note: 'Phân biệt tách nút ra khỏi danh sách và giải phóng nút bằng delete. Kết quả của code mẫu dùng dữ liệu riêng, không cần giống.', hideAnswer: true,
+    problem: 'Với danh sách liên kết đơn có pHead và pTail, viết các hàm:\na) Xóa nút đầu.\nb) Xóa nút đứng sau nút q.\nc) Xóa nút đầu tiên có khóa k.\nd) Hủy toàn bộ danh sách.\ne) Đếm số nút.\nf) PickHead: tách nút đầu ra khỏi danh sách và trả về con trỏ tới nút đó (không giải phóng).\n\nKiểm thử trong main: tự tạo một danh sách 4–6 nút, gọi lần lượt các hàm xóa và PickHead, rồi in danh sách và số nút còn lại. Cuối cùng hủy danh sách.',
+    input: NO_INPUT, output: 'Dòng 1: danh sách còn lại (tùy danh sách bạn tạo).\nDòng 2: số nút.', note: 'Phân biệt tách nút ra khỏi danh sách và giải phóng nút bằng delete. Kết quả của code mẫu dùng dữ liệu riêng, không cần giống.', hideAnswer: true,
   },
   'L4-06': {
     problem: 'Cài đặt danh sách liên kết đôi, mỗi nút có hai con trỏ pPrev và pNext. Viết hàm tạo nút và bốn hàm chèn:\na) Chèn vào đầu.\nb) Chèn vào cuối.\nc) Chèn trước nút q.\nd) Chèn sau nút q.\n\nKiểm thử trong main: chèn 2 vào đầu, chèn 4 vào cuối, chèn 1 trước nút 2, chèn 3 sau nút 2, rồi in danh sách.',
@@ -194,17 +194,17 @@ export const EXERCISE_PROBLEMS: Record<string, ExerciseProblem> = {
     input: NO_INPUT, output: 'Danh sách còn lại.', note: 'Kiểm tra con trỏ NULL trước khi truy cập, nhất là khi xóa nút đầu hoặc nút cuối.',
   },
   'L4-08': {
-    problem: 'Cài đặt danh sách liên kết vòng: nút cuối trỏ về nút đầu. Viết các hàm:\na) Tìm nút có khóa x (dừng khi đi hết một vòng).\nb) Chèn đầu, chèn cuối, chèn sau nút q.\nc) Xóa nút đầu, xóa nút sau q.\n\nKiểm thử trong main: chèn đầu 2, chèn đầu 1, chèn cuối 4, chèn 3 sau nút 2 rồi in danh sách. Tiếp theo xóa nút đầu, xóa nút sau nút 2 rồi in lại.',
-    input: NO_INPUT, output: 'Hai dòng: danh sách sau khi chèn và sau khi xóa.', note: 'Xử lý cả danh sách rỗng và danh sách chỉ còn một nút.',
+    problem: 'Cài đặt danh sách liên kết vòng: nút cuối trỏ về nút đầu. Viết các hàm:\na) Tìm nút có khóa x (dừng khi đi hết một vòng).\nb) Chèn đầu, chèn cuối, chèn sau nút q.\nc) Xóa nút đầu, xóa nút sau q.\n\nKiểm thử trong main: chèn đầu 2, chèn đầu 1, chèn cuối 4, chèn 3 sau nút 2; tiếp theo xóa nút đầu, xóa nút sau nút 2; cuối cùng in danh sách.',
+    input: NO_INPUT, output: 'Danh sách sau thao tác cuối cùng.', note: 'Xử lý cả danh sách rỗng và danh sách chỉ còn một nút.',
   },
   // ---------- L5 ----------
   'L5-01': {
-    problem: 'Cho một ngăn xếp (stack) rỗng và chuỗi thao tác: mỗi số nghĩa là push số đó, dấu "-" nghĩa là pop.\n\nVới chuỗi 5 3 2 - - 4, hãy vẽ stack sau từng thao tác, chỉ ra đỉnh stack và các số được lấy ra. Sau đó viết chương trình mô phỏng.',
-    input: 'Các thao tác trên một dòng, cách nhau bởi dấu cách.', output: 'Mỗi lần pop in "pop giá_trị". Sau mỗi thao tác in "bottom -> top: …" là nội dung stack từ đáy lên đỉnh.', hideAnswer: true,
+    problem: 'Cho một ngăn xếp (stack) rỗng và chuỗi thao tác: mỗi số nghĩa là push số đó, dấu "-" nghĩa là pop (bỏ qua nếu stack đang rỗng).\n\nVới chuỗi 5 3 2 - - 4, hãy vẽ stack sau từng thao tác, chỉ ra đỉnh stack và các số được lấy ra. Sau đó viết chương trình mô phỏng và in stack cuối cùng.',
+    input: 'Các thao tác trên một dòng, cách nhau bởi dấu cách.', output: 'Một dòng "bottom -> top: …": nội dung stack sau thao tác cuối cùng, từ đáy lên đỉnh.', note: FINAL_ONLY, hideAnswer: true,
   },
   'L5-02': {
-    problem: 'Cài đặt stack bằng mảng có sức chứa N, biến top giữ vị trí đỉnh (top = −1 khi rỗng). Viết các hàm khởi tạo, isEmpty, isFull, push, pop.\n\nKiểm thử với N = 3: push lần lượt 5, 3, 2, 4; sau đó pop đến khi rỗng.',
-    input: NO_INPUT, output: 'Mỗi lần push in PUSH, hoặc FULL nếu stack đầy, mỗi lần một dòng. Dòng cuối: các số lấy ra rồi đến chữ EMPTY.', note: 'Với top bắt đầu từ −1, stack đầy khi top = N−1.',
+    problem: 'Cài đặt stack bằng mảng có sức chứa N, biến top giữ vị trí đỉnh (top = −1 khi rỗng). Viết các hàm khởi tạo, isEmpty, isFull, push, pop.\n\nKiểm thử với N = 3: push lần lượt 5, 3, 2, 4 (số 4 bị từ chối vì stack đầy); sau đó pop đến khi rỗng.',
+    input: NO_INPUT, output: 'Một dòng: các số lấy ra rồi đến chữ EMPTY.', note: 'Với top bắt đầu từ −1, stack đầy khi top = N−1.',
   },
   'L5-03': {
     problem: 'Cài đặt stack bằng danh sách liên kết đơn, đỉnh stack là đầu danh sách. Viết các hàm khởi tạo, isEmpty, push, pop.\n\nKiểm thử: push lần lượt 5, 3, 2 rồi pop đến khi rỗng.',
@@ -212,7 +212,7 @@ export const EXERCISE_PROBLEMS: Record<string, ExerciseProblem> = {
   },
   'L5-04': {
     problem: 'Viết Quick Sort không đệ quy để sắp xếp dãy tăng dần. Thay lời gọi đệ quy bằng một stack chứa các đoạn (l, r) cần sắp xếp:\n1. Push đoạn (0, n−1).\n2. Khi stack chưa rỗng: pop một đoạn, phân hoạch đoạn đó với pivot là phần tử ở giữa, được (l, j) và (i, r).\n3. Push (l, j) rồi push (i, r), chỉ push đoạn có từ 2 phần tử.',
-    input: N_ARRAY, output: PARTITIONS, note: 'Các dòng trung gian phụ thuộc cách phân hoạch; điều quan trọng là dòng cuối phải đúng.', hideAnswer: true,
+    input: N_ARRAY, output: SORTED,
   },
   'L5-05': {
     problem: 'Cho số nguyên không âm N ở hệ cơ số 10. Đổi N sang hệ cơ số x (2 ≤ x ≤ 36) bằng stack: chia N liên tiếp cho x, push các số dư; sau đó pop ra để được kết quả. Các chữ số từ 10 trở lên viết bằng A, B, C, …',
@@ -235,16 +235,16 @@ export const EXERCISE_PROBLEMS: Record<string, ExerciseProblem> = {
     input: 'Một biểu thức trung tố, mỗi toán hạng một ký tự.', output: 'Biểu thức hậu tố.', hideAnswer: true,
   },
   'L5-10': {
-    problem: 'Cho một hàng đợi (queue) rỗng và chuỗi thao tác: mỗi số nghĩa là enqueue số đó, dấu "-" nghĩa là dequeue.\n\nVới chuỗi 5 3 2 - - 4, hãy vẽ queue sau từng thao tác, chỉ ra front và rear. So sánh thứ tự lấy ra với stack khi dùng cùng chuỗi thao tác. Sau đó viết chương trình mô phỏng.',
-    input: 'Các thao tác trên một dòng, cách nhau bởi dấu cách.', output: 'Mỗi lần dequeue in "dequeue giá_trị". Sau mỗi thao tác in "front -> rear: …" là nội dung queue từ đầu đến cuối.', hideAnswer: true,
+    problem: 'Cho một hàng đợi (queue) rỗng và chuỗi thao tác: mỗi số nghĩa là enqueue số đó, dấu "-" nghĩa là dequeue (bỏ qua nếu queue đang rỗng).\n\nVới chuỗi 5 3 2 - - 4, hãy vẽ queue sau từng thao tác, chỉ ra front và rear. So sánh thứ tự lấy ra với stack khi dùng cùng chuỗi thao tác. Sau đó viết chương trình mô phỏng và in queue cuối cùng.',
+    input: 'Các thao tác trên một dòng, cách nhau bởi dấu cách.', output: 'Một dòng "front -> rear: …": nội dung queue sau thao tác cuối cùng, từ đầu đến cuối.', note: FINAL_ONLY, hideAnswer: true,
   },
   'L5-11': {
-    problem: 'Cài đặt queue bằng mảng vòng có sức chứa N: khi chỉ số đi hết mảng thì quay về 0 bằng phép % N. Viết các hàm khởi tạo, kiểm tra rỗng, kiểm tra đầy, enqueue, dequeue, front.\n\nKiểm thử với N = 3: enqueue lần lượt 5, 3, 2, 4 (số 4 bị từ chối vì đầy); dequeue một lần; enqueue 4; in front; dequeue đến khi rỗng.',
-    input: NO_INPUT, output: 'Bốn lần enqueue đầu: in ENQUEUE hoặc FULL, mỗi lần một dòng.\nDòng tiếp: front=giá trị đầu.\nDòng cuối: các số lấy ra rồi đến chữ EMPTY.',
+    problem: 'Cài đặt queue bằng mảng vòng có sức chứa N: khi chỉ số đi hết mảng thì quay về 0 bằng phép % N. Viết các hàm khởi tạo, kiểm tra rỗng, kiểm tra đầy, enqueue, dequeue, front.\n\nKiểm thử với N = 3: enqueue lần lượt 5, 3, 2, 4 (số 4 bị từ chối vì đầy); dequeue một lần (không in); enqueue 4; sau đó lần lượt xem front rồi dequeue đến khi rỗng.',
+    input: NO_INPUT, output: 'Một dòng: các số lấy ra khi dequeue đến rỗng, rồi đến chữ EMPTY.',
   },
   'L5-12': {
-    problem: 'Cài đặt queue bằng danh sách liên kết đơn có con trỏ đầu và cuối: thêm vào cuối, lấy ra ở đầu. Viết các hàm khởi tạo, isEmpty, enqueue, dequeue, front.\n\nKiểm thử: enqueue lần lượt 5, 3, 2; sau đó lặp lại việc in front rồi dequeue đến khi rỗng.',
-    input: NO_INPUT, output: 'Mỗi dòng "front=giá trị"; dòng cuối EMPTY.',
+    problem: 'Cài đặt queue bằng danh sách liên kết đơn có con trỏ đầu và cuối: thêm vào cuối, lấy ra ở đầu. Viết các hàm khởi tạo, isEmpty, enqueue, dequeue, front.\n\nKiểm thử: enqueue lần lượt 5, 3, 2; sau đó lần lượt xem front rồi dequeue đến khi rỗng.',
+    input: NO_INPUT, output: 'Một dòng: các số lấy ra rồi đến chữ EMPTY.',
   },
   'L5-13': {
     problem: 'Mô phỏng điều phối CPU theo vòng tròn (round-robin) bằng queue. Có ba tác vụ A, B, C cần lần lượt 3, 2, 1 đơn vị thời gian. Mỗi lượt CPU lấy tác vụ ở đầu hàng đợi, chạy 1 đơn vị; nếu chưa xong thì đưa tác vụ về cuối hàng đợi.\n\nIn ra tác vụ được chạy tại từng thời điểm, bắt đầu từ 0.',
@@ -276,24 +276,24 @@ export const EXERCISE_PROBLEMS: Record<string, ExerciseProblem> = {
     input: NO_INPUT, output: 'Dòng 1: kết quả duyệt LNR.\nDòng 2 và 3: FOUND hoặc NOT FOUND cho hai lần tìm.', note: 'Các khóa được bổ sung thay cho hình trong slide.',
   },
   'L6-07': {
-    problem: 'Chèn lần lượt các khóa 4, 6, 1, 2, 5, 7, 3 vào một BST ban đầu rỗng (khóa nhỏ hơn đi sang trái, lớn hơn đi sang phải).\n\nVẽ cây sau mỗi lần chèn và cho biết chiều cao cuối cùng. Sau đó viết chương trình kiểm tra.',
-    input: 'Dòng 1: số khóa n.\nDòng 2: n khóa.', output: 'Sau mỗi lần chèn: dòng "insert khóa" rồi đến cây. Dòng cuối: height=chiều cao (tính theo cạnh).\n' + ROTATED, hideAnswer: true,
+    problem: 'Chèn lần lượt các khóa 4, 6, 1, 2, 5, 7, 3 vào một BST ban đầu rỗng (khóa nhỏ hơn đi sang trái, lớn hơn đi sang phải).\n\nVẽ cây sau mỗi lần chèn và cho biết chiều cao cuối cùng. Sau đó viết chương trình in cây cuối cùng và chiều cao để kiểm tra.',
+    input: 'Dòng 1: số khóa n.\nDòng 2: n khóa.', output: 'Cây sau khi chèn hết n khóa. Dòng cuối: height=chiều cao (tính theo cạnh).\n' + ROTATED, note: FINAL_ONLY, hideAnswer: true,
   },
   'L6-08': {
-    problem: 'Chèn lần lượt các khóa 30, 12, 17, 49, 22, 65, 51, 56, 70, 68 vào một BST ban đầu rỗng (khóa nhỏ hơn đi sang trái, lớn hơn đi sang phải).\n\nVẽ cây sau mỗi lần chèn và cho biết chiều cao cuối cùng. Sau đó viết chương trình kiểm tra.',
-    input: 'Dòng 1: số khóa n.\nDòng 2: n khóa.', output: 'Sau mỗi lần chèn: dòng "insert khóa" rồi đến cây. Dòng cuối: height=chiều cao (tính theo cạnh).\n' + ROTATED, hideAnswer: true,
+    problem: 'Chèn lần lượt các khóa 30, 12, 17, 49, 22, 65, 51, 56, 70, 68 vào một BST ban đầu rỗng (khóa nhỏ hơn đi sang trái, lớn hơn đi sang phải).\n\nVẽ cây sau mỗi lần chèn và cho biết chiều cao cuối cùng. Sau đó viết chương trình in cây cuối cùng và chiều cao để kiểm tra.',
+    input: 'Dòng 1: số khóa n.\nDòng 2: n khóa.', output: 'Cây sau khi chèn hết n khóa. Dòng cuối: height=chiều cao (tính theo cạnh).\n' + ROTATED, note: FINAL_ONLY, hideAnswer: true,
   },
   'L6-09': {
-    problem: 'Cho BST:\n\n            18\n          /    \\\n        10      30\n       /  \\    /  \\\n      5   12  23   40\n                \\\n                 25\n\nViết hàm xóa một khóa, xử lý đủ ba trường hợp:\n• Nút là lá: xóa luôn.\n• Nút có một con: nối con vào cha.\n• Nút có hai con: thay bằng khóa nhỏ nhất của cây con phải, rồi xóa khóa đó ở cây con phải.\n\nXóa lần lượt 5, 23, 18 và vẽ cây sau mỗi lần xóa.',
-    input: NO_INPUT, output: 'Cây ban đầu; sau mỗi lần xóa in dòng "erase khóa" rồi đến cây.\n' + ROTATED, note: 'Cây này được bổ sung thay cho hình trong slide.', hideAnswer: true,
+    problem: 'Cho BST:\n\n            18\n          /    \\\n        10      30\n       /  \\    /  \\\n      5   12  23   40\n                \\\n                 25\n\nViết hàm xóa một khóa, xử lý đủ ba trường hợp:\n• Nút là lá: xóa luôn.\n• Nút có một con: nối con vào cha.\n• Nút có hai con: thay bằng khóa nhỏ nhất của cây con phải, rồi xóa khóa đó ở cây con phải.\n\nXóa lần lượt 5, 23, 18 và vẽ cây sau mỗi lần xóa. Sau đó viết chương trình in cây cuối cùng để kiểm tra.',
+    input: NO_INPUT, output: 'Cây sau khi xóa cả ba khóa.\n' + ROTATED, note: 'Cây này được bổ sung thay cho hình trong slide.\n' + FINAL_ONLY, hideAnswer: true,
   },
   'L6-10': {
-    problem: 'Cho BST:\n\n             50\n          /      \\\n        36        83\n       /  \\      /  \\\n     20   40   60    90\n              /  \\\n            51    70\n\nThực hiện liên tiếp trên cùng một cây, vẽ cây sau mỗi bước:\na) Xóa 51.\nb) Xóa 83.\nc) Xóa 36.\nd) Xóa nút gốc.\ne) Xóa nút gốc một lần nữa.\n\nKhi nút cần xóa có hai con, thay bằng khóa nhỏ nhất của cây con phải.',
-    input: NO_INPUT, output: 'Cây ban đầu; sau mỗi lần xóa in dòng "erase khóa" (khi xóa gốc in "erase root khóa") rồi đến cây.\n' + ROTATED, note: 'Cây này được bổ sung thay cho hình trong slide.', hideAnswer: true,
+    problem: 'Cho BST:\n\n             50\n          /      \\\n        36        83\n       /  \\      /  \\\n     20   40   60    90\n              /  \\\n            51    70\n\nThực hiện liên tiếp trên cùng một cây, vẽ cây sau mỗi bước:\na) Xóa 51.\nb) Xóa 83.\nc) Xóa 36.\nd) Xóa nút gốc.\ne) Xóa nút gốc một lần nữa.\n\nKhi nút cần xóa có hai con, thay bằng khóa nhỏ nhất của cây con phải. Sau đó viết chương trình in cây cuối cùng để kiểm tra.',
+    input: NO_INPUT, output: 'Cây sau khi làm xong bước e.\n' + ROTATED, note: 'Cây này được bổ sung thay cho hình trong slide.\n' + FINAL_ONLY, hideAnswer: true,
   },
   'L6-11': {
-    problem: 'Cho BST:\n\n            30\n          /    \\\n        15      42\n       /  \\    /  \\\n     10   20  35   50\n\nXóa 15 rồi xóa 42, vẽ cây sau mỗi bước và cho biết nút nào được chọn làm nút thế mạng. Khi nút cần xóa có hai con, thay bằng khóa nhỏ nhất của cây con phải.',
-    input: NO_INPUT, output: 'Cây ban đầu; sau mỗi lần xóa in dòng "erase khóa" rồi đến cây.\n' + ROTATED, note: 'Cây này được bổ sung thay cho hình trong slide.', hideAnswer: true,
+    problem: 'Cho BST:\n\n            30\n          /    \\\n        15      42\n       /  \\    /  \\\n     10   20  35   50\n\nXóa 15 rồi xóa 42, vẽ cây sau mỗi bước và cho biết nút nào được chọn làm nút thế mạng. Khi nút cần xóa có hai con, thay bằng khóa nhỏ nhất của cây con phải. Sau đó viết chương trình in cây cuối cùng để kiểm tra.',
+    input: NO_INPUT, output: 'Cây sau khi xóa cả hai khóa.\n' + ROTATED, note: 'Cây này được bổ sung thay cho hình trong slide.\n' + FINAL_ONLY, hideAnswer: true,
   },
   'L6-12': {
     problem: 'Viết hàm hủy toàn bộ một BST, giải phóng hết bộ nhớ: hủy cây con trái, hủy cây con phải, rồi xóa nút hiện tại (duyệt sau). Vì sao không được xóa nút hiện tại trước?\n\nKiểm thử: tạo cây bằng cách chèn 4, 2, 6; hủy cây, đặt gốc về NULL rồi in số nút còn lại.',
@@ -301,56 +301,56 @@ export const EXERCISE_PROBLEMS: Record<string, ExerciseProblem> = {
   },
   'L6-13': {
     problem: 'Chèn lần lượt các khóa 1, 2, 3, 4, 5 vào một BST ban đầu rỗng.\na) Vẽ cây thu được. Cây có dạng gì, chiều cao bao nhiêu?\nb) Với n khóa chèn theo thứ tự tăng dần, thao tác tìm kiếm tốn bao nhiêu bước trong trường hợp xấu nhất?\nc) Đề xuất một thứ tự chèn khác của 1..5 để cây thấp nhất.',
-    input: 'Dòng 1: số khóa n.\nDòng 2: n khóa.', output: 'Sau mỗi lần chèn: dòng "insert khóa" rồi đến cây. Dòng cuối: height=chiều cao (tính theo cạnh).\n' + ROTATED, hideAnswer: true,
+    input: 'Dòng 1: số khóa n.\nDòng 2: n khóa.', output: 'Cây sau khi chèn hết n khóa. Dòng cuối: height=chiều cao (tính theo cạnh).\n' + ROTATED, note: FINAL_ONLY, hideAnswer: true,
   },
   // ---------- L7 ----------
   'L7-01': {
-    problem: 'Cho dãy A = [12, 2, 8, 5, 1, 6, 4, 15].\n\nSắp xếp dãy tăng dần bằng đổi chỗ trực tiếp (Interchange Sort): với mỗi i từ 0 đến n−2, xét mọi j từ i+1 đến n−1; nếu A[j] < A[i] thì đổi chỗ A[i] và A[j].\n\nGhi lại dãy sau từng lượt i rồi viết chương trình.',
-    input: N_ARRAY, output: PASSES, hideAnswer: true,
+    problem: 'Cho dãy A = [12, 2, 8, 5, 1, 6, 4, 15].\n\nSắp xếp dãy tăng dần bằng đổi chỗ trực tiếp (Interchange Sort): với mỗi i từ 0 đến n−2, xét mọi j từ i+1 đến n−1; nếu A[j] < A[i] thì đổi chỗ A[i] và A[j].\n\nGhi lại dãy sau từng lượt i trên giấy, rồi viết chương trình in dãy đã sắp xếp.',
+    input: N_ARRAY, output: SORTED, note: FINAL_ONLY,
   },
   'L7-02': {
-    problem: 'Cho dãy A = [9, 7, 4, 5, 8].\n\nMinh họa từng bước sắp xếp dãy tăng dần bằng đổi chỗ trực tiếp (Interchange Sort): với mỗi i từ 0 đến n−2, xét mọi j từ i+1 đến n−1; nếu A[j] < A[i] thì đổi chỗ A[i] và A[j].\n\nGhi i, j và dãy sau mỗi lần đổi chỗ, rồi viết chương trình kiểm tra.',
-    input: N_ARRAY, output: PASSES, hideAnswer: true,
+    problem: 'Cho dãy A = [9, 7, 4, 5, 8].\n\nMinh họa từng bước sắp xếp dãy tăng dần bằng đổi chỗ trực tiếp (Interchange Sort): với mỗi i từ 0 đến n−2, xét mọi j từ i+1 đến n−1; nếu A[j] < A[i] thì đổi chỗ A[i] và A[j].\n\nGhi i, j và dãy sau mỗi lần đổi chỗ trên giấy, rồi viết chương trình in dãy đã sắp xếp.',
+    input: N_ARRAY, output: SORTED, note: FINAL_ONLY,
   },
   'L7-03': {
-    problem: 'Cho dãy A = [12, 2, 8, 5, 1, 6, 4, 15].\n\nSắp xếp dãy tăng dần bằng chọn trực tiếp (Selection Sort): với mỗi i từ 0 đến n−2, tìm phần tử nhỏ nhất trong đoạn A[i..n−1] rồi đổi chỗ nó với A[i].\n\nGhi lại dãy sau từng lượt i rồi viết chương trình.',
-    input: N_ARRAY, output: PASSES, hideAnswer: true,
+    problem: 'Cho dãy A = [12, 2, 8, 5, 1, 6, 4, 15].\n\nSắp xếp dãy tăng dần bằng chọn trực tiếp (Selection Sort): với mỗi i từ 0 đến n−2, tìm phần tử nhỏ nhất trong đoạn A[i..n−1] rồi đổi chỗ nó với A[i].\n\nGhi lại dãy sau từng lượt i trên giấy, rồi viết chương trình in dãy đã sắp xếp.',
+    input: N_ARRAY, output: SORTED, note: FINAL_ONLY,
   },
   'L7-04': {
-    problem: 'Cho dãy A = [9, 7, 4, 4, 8].\n\nCho biết kết quả từng bước khi sắp xếp dãy tăng dần bằng chọn trực tiếp (Selection Sort): với mỗi i từ 0 đến n−2, tìm phần tử nhỏ nhất trong đoạn A[i..n−1] rồi đổi chỗ nó với A[i]. Có nhiều phần tử nhỏ nhất bằng nhau thì chọn phần tử đầu tiên.',
-    input: N_ARRAY, output: PASSES, hideAnswer: true,
+    problem: 'Cho dãy A = [9, 7, 4, 4, 8].\n\nCho biết kết quả từng bước khi sắp xếp dãy tăng dần bằng chọn trực tiếp (Selection Sort): với mỗi i từ 0 đến n−2, tìm phần tử nhỏ nhất trong đoạn A[i..n−1] rồi đổi chỗ nó với A[i]. Có nhiều phần tử nhỏ nhất bằng nhau thì chọn phần tử đầu tiên.\n\nLàm trên giấy trước, rồi viết chương trình in dãy đã sắp xếp.',
+    input: N_ARRAY, output: SORTED, note: FINAL_ONLY,
   },
   'L7-05': {
-    problem: 'Cho dãy A = [2, 12, 8, 5, 1, 6, 4, 15].\n\nSắp xếp dãy tăng dần bằng nổi bọt (Bubble Sort): với mỗi i từ 0 đến n−2, cho j chạy từ n−1 về i+1; nếu A[j] < A[j−1] thì đổi chỗ hai phần tử đó. Sau lượt i, phần tử nhỏ nhất của đoạn chưa sắp "nổi" lên vị trí i.\n\nGhi lại dãy sau từng lượt i rồi viết chương trình.',
-    input: N_ARRAY, output: PASSES, hideAnswer: true,
+    problem: 'Cho dãy A = [2, 12, 8, 5, 1, 6, 4, 15].\n\nSắp xếp dãy tăng dần bằng nổi bọt (Bubble Sort): với mỗi i từ 0 đến n−2, cho j chạy từ n−1 về i+1; nếu A[j] < A[j−1] thì đổi chỗ hai phần tử đó. Sau lượt i, phần tử nhỏ nhất của đoạn chưa sắp "nổi" lên vị trí i.\n\nGhi lại dãy sau từng lượt i trên giấy, rồi viết chương trình in dãy đã sắp xếp.',
+    input: N_ARRAY, output: SORTED, note: FINAL_ONLY,
   },
   'L7-06': {
-    problem: 'Sắp xếp dãy [9, 8, 2, 7, 4, 5, 2] tăng dần bằng nổi bọt (Bubble Sort): với mỗi i từ 0 đến n−2, cho j chạy từ n−1 về i+1; nếu A[j] < A[j−1] thì đổi chỗ.\n\nĐiền các ô còn thiếu của dãy sau lượt i = 1 (tức là sau hai lượt đầu):\n\nBan đầu    : 9  8  2  7  4  5  2\nSau lượt 2 : 2  2  ?  ?  ?  ?  ?',
-    input: N_ARRAY, output: PASSES + ' Đáp án câu điền ô là dòng thứ hai.', hideAnswer: true,
+    problem: 'Sắp xếp dãy [9, 8, 2, 7, 4, 5, 2] tăng dần bằng nổi bọt (Bubble Sort): với mỗi i từ 0 đến n−2, cho j chạy từ n−1 về i+1; nếu A[j] < A[j−1] thì đổi chỗ.\n\nĐiền các ô còn thiếu của dãy sau lượt i = 1 (tức là sau hai lượt đầu):\n\nBan đầu    : 9  8  2  7  4  5  2\nSau lượt 2 : 2  2  ?  ?  ?  ?  ?\n\nLàm trên giấy trước, rồi viết chương trình in dãy đã sắp xếp.',
+    input: N_ARRAY, output: SORTED, note: 'Chỉ in kết quả cuối cùng. Để kiểm tra câu điền ô, chạy code ở chế độ Trực quan hóa và dừng ngay khi xong lượt i = 1.',
   },
   'L7-07': {
-    problem: 'Cho dãy A = [9, 7, 4, 3, 5].\n\nGhi kết quả từng bước khi sắp xếp dãy tăng dần bằng nổi bọt (Bubble Sort): với mỗi i từ 0 đến n−2, cho j chạy từ n−1 về i+1; nếu A[j] < A[j−1] thì đổi chỗ hai phần tử đó.',
-    input: N_ARRAY, output: PASSES, hideAnswer: true,
+    problem: 'Cho dãy A = [9, 7, 4, 3, 5].\n\nGhi kết quả từng bước khi sắp xếp dãy tăng dần bằng nổi bọt (Bubble Sort): với mỗi i từ 0 đến n−2, cho j chạy từ n−1 về i+1; nếu A[j] < A[j−1] thì đổi chỗ hai phần tử đó.\n\nLàm trên giấy trước, rồi viết chương trình in dãy đã sắp xếp.',
+    input: N_ARRAY, output: SORTED, note: FINAL_ONLY,
   },
   'L7-08': {
-    problem: 'Cho dãy A = [12, 2, 8, 5, 1, 6, 4, 15].\n\nSắp xếp dãy tăng dần bằng chèn trực tiếp (Insertion Sort): với mỗi i từ 1 đến n−1, lưu x = A[i], dịch các phần tử lớn hơn x trong đoạn A[0..i−1] sang phải một ô, rồi đặt x vào chỗ trống.\n\nGhi lại dãy sau từng lượt i rồi viết chương trình.',
-    input: N_ARRAY, output: PASSES, hideAnswer: true,
+    problem: 'Cho dãy A = [12, 2, 8, 5, 1, 6, 4, 15].\n\nSắp xếp dãy tăng dần bằng chèn trực tiếp (Insertion Sort): với mỗi i từ 1 đến n−1, lưu x = A[i], dịch các phần tử lớn hơn x trong đoạn A[0..i−1] sang phải một ô, rồi đặt x vào chỗ trống.\n\nGhi lại dãy sau từng lượt i trên giấy, rồi viết chương trình in dãy đã sắp xếp.',
+    input: N_ARRAY, output: SORTED, note: FINAL_ONLY,
   },
   'L7-09': {
-    problem: 'Cho dãy A = [9, 7, 4, 3, 5].\n\nGhi kết quả từng bước khi sắp xếp dãy tăng dần bằng chèn trực tiếp (Insertion Sort): với mỗi i từ 1 đến n−1, lưu x = A[i], dịch các phần tử lớn hơn x trong đoạn A[0..i−1] sang phải một ô, rồi đặt x vào chỗ trống.',
-    input: N_ARRAY, output: PASSES, hideAnswer: true,
+    problem: 'Cho dãy A = [9, 7, 4, 3, 5].\n\nGhi kết quả từng bước khi sắp xếp dãy tăng dần bằng chèn trực tiếp (Insertion Sort): với mỗi i từ 1 đến n−1, lưu x = A[i], dịch các phần tử lớn hơn x trong đoạn A[0..i−1] sang phải một ô, rồi đặt x vào chỗ trống.\n\nLàm trên giấy trước, rồi viết chương trình in dãy đã sắp xếp.',
+    input: N_ARRAY, output: SORTED, note: FINAL_ONLY,
   },
   'L7-10': {
-    problem: 'Cho dãy A = [12, 2, 8, 5, 1, 6, 4, 15].\n\nSắp xếp dãy tăng dần bằng Quick Sort, pivot là phần tử ở giữa. Lần phân hoạch đầu tiên có l = 0, r = 7, pivot = A[3] = 5. Ghi lại i, j và dãy sau từng lần phân hoạch, rồi viết chương trình.\n\n' + HOARE,
-    input: N_ARRAY, output: PARTITIONS, hideAnswer: true,
+    problem: 'Cho dãy A = [12, 2, 8, 5, 1, 6, 4, 15].\n\nSắp xếp dãy tăng dần bằng Quick Sort, pivot là phần tử ở giữa. Lần phân hoạch đầu tiên có l = 0, r = 7, pivot = A[3] = 5. Ghi lại i, j và dãy sau từng lần phân hoạch trên giấy, rồi viết chương trình in dãy đã sắp xếp.\n\n' + HOARE,
+    input: N_ARRAY, output: SORTED, note: FINAL_ONLY,
   },
   'L7-11': {
-    problem: 'Cho dãy A = [8, 1, 4, 12, 2, 5, 6, 15].\n\nMinh họa từng bước sắp xếp dãy tăng dần bằng Quick Sort, pivot là phần tử ở giữa.\n\n' + HOARE,
-    input: N_ARRAY, output: PARTITIONS, hideAnswer: true,
+    problem: 'Cho dãy A = [8, 1, 4, 12, 2, 5, 6, 15].\n\nMinh họa từng bước sắp xếp dãy tăng dần bằng Quick Sort, pivot là phần tử ở giữa. Làm trên giấy trước, rồi viết chương trình in dãy đã sắp xếp.\n\n' + HOARE,
+    input: N_ARRAY, output: SORTED, note: FINAL_ONLY,
   },
   'L7-12': {
-    problem: 'Cho dãy A = [5, 3, 1, 4, 2].\n\nSắp xếp dãy tăng dần bằng Heap Sort:\n1. Biến dãy thành max-heap (con của A[i] là A[2i+1] và A[2i+2]; cha luôn ≥ con).\n2. Đổi chỗ A[0] (lớn nhất) với phần tử cuối heap, giảm kích thước heap đi 1, vun lại A[0].\n3. Lặp lại bước 2 đến khi heap còn một phần tử.\n\nGhi lại dãy sau từng lần đưa phần tử lớn nhất về cuối (đã vun lại).',
-    input: N_ARRAY, output: PASSES, note: 'Slide chỉ yêu cầu đọc trước về Heap Sort; đề này được bổ sung để bạn có bài luyện.', hideAnswer: true,
+    problem: 'Cho dãy A = [5, 3, 1, 4, 2].\n\nSắp xếp dãy tăng dần bằng Heap Sort:\n1. Biến dãy thành max-heap (con của A[i] là A[2i+1] và A[2i+2]; cha luôn ≥ con).\n2. Đổi chỗ A[0] (lớn nhất) với phần tử cuối heap, giảm kích thước heap đi 1, vun lại A[0].\n3. Lặp lại bước 2 đến khi heap còn một phần tử.\n\nGhi lại dãy sau từng lần đưa phần tử lớn nhất về cuối (đã vun lại) trên giấy, rồi viết chương trình in dãy đã sắp xếp.',
+    input: N_ARRAY, output: SORTED, note: 'Slide chỉ yêu cầu đọc trước về Heap Sort; đề này được bổ sung để bạn có bài luyện.\n' + FINAL_ONLY,
   },
   // ---------- L8 ----------
   'L8-01': {
@@ -358,40 +358,40 @@ export const EXERCISE_PROBLEMS: Record<string, ExerciseProblem> = {
     input: NO_INPUT, output: 'Dòng 1: dãy sau khi trộn (câu b).\nDòng 2: số lần cân.', hideAnswer: true,
   },
   'L8-02': {
-    problem: 'Cho dãy S = [27, 10, 12, 20, 25, 13, 15, 22].\n\nMinh họa sắp xếp trộn (Merge Sort): chia đôi dãy đến khi mỗi đoạn còn một phần tử, rồi trộn từng cặp đoạn đã có thứ tự. Vẽ sơ đồ chia và trộn, ghi lại dãy sau từng lần trộn, rồi viết chương trình.',
-    input: N_ARRAY, output: MERGES, hideAnswer: true,
+    problem: 'Cho dãy S = [27, 10, 12, 20, 25, 13, 15, 22].\n\nMinh họa sắp xếp trộn (Merge Sort): chia đôi dãy đến khi mỗi đoạn còn một phần tử, rồi trộn từng cặp đoạn đã có thứ tự. Vẽ sơ đồ chia và trộn, ghi lại dãy sau từng lần trộn trên giấy, rồi viết chương trình in dãy đã sắp xếp.',
+    input: N_ARRAY, output: SORTED, note: FINAL_ONLY,
   },
   'L8-03': {
-    problem: 'Làm trên giấy: minh họa sắp xếp trộn (Merge Sort) với dãy 10 số\n\n[21, 15, 3, 9, 21, 6, 27, 4, 10, 16]\n\nVẽ sơ đồ chia đôi và trộn, ghi lại dãy sau từng lần trộn.',
-    input: N_ARRAY, output: MERGES, hideAnswer: true,
+    problem: 'Làm trên giấy: minh họa sắp xếp trộn (Merge Sort) với dãy 10 số\n\n[21, 15, 3, 9, 21, 6, 27, 4, 10, 16]\n\nVẽ sơ đồ chia đôi và trộn, ghi lại dãy sau từng lần trộn. Sau đó viết chương trình in dãy đã sắp xếp.',
+    input: N_ARRAY, output: SORTED, note: FINAL_ONLY,
   },
   'L8-04': {
     problem: 'Cài đặt Merge Sort bằng hai danh sách con:\n• mergesort1(S): nếu S có ít hơn 2 phần tử thì dừng; chép nửa trái vào L, nửa phải vào R; gọi đệ quy cho L và R; gọi merge1(S, L, R).\n• merge1(S, L, R): trộn hai danh sách đã có thứ tự L và R ngược vào S.\n\nÁp dụng với S = [27, 10, 12, 20, 25, 13, 15, 22]. Cách này tốn thêm bao nhiêu bộ nhớ?',
-    input: N_ARRAY, output: 'Danh sách con vừa được trộn sau mỗi lần trộn, mỗi lần một dòng; sau đó in thêm một dòng là dãy kết quả cuối cùng.', hideAnswer: true,
+    input: N_ARRAY, output: SORTED,
   },
   'L8-05': {
     problem: 'Cài đặt Merge Sort bằng chỉ số, không tạo danh sách con ở mỗi lần chia:\n• mergesort2(S, low, high): nếu low < high thì tính mid, gọi đệ quy cho [low, mid] và [mid+1, high], rồi gọi merge2.\n• merge2(S, low, mid, high): trộn hai đoạn S[low..mid] và S[mid+1..high] vào một danh sách tạm, rồi chép lại vào S[low..high].\n\nÁp dụng với S = [27, 10, 12, 20, 25, 13, 15, 22]. So sánh với cách dùng hai danh sách con.',
-    input: N_ARRAY, output: MERGES, hideAnswer: true,
+    input: N_ARRAY, output: SORTED,
   },
   'L8-06': {
     problem: 'Có bảy viên bi trọng lượng khác nhau, trong đó một viên màu đỏ được chọn làm pivot. Chỉ dùng cân so sánh và đổi chỗ, hãy đưa các viên nhẹ hơn viên đỏ sang trái, nặng hơn sang phải.\n\na) Cần bao nhiêu lần so sánh với viên đỏ?\nb) Sau khi phân hoạch một lần, dãy đã được sắp xếp chưa? Viên nào chắc chắn đã đúng vị trí?\nc) Áp dụng với trọng lượng [15, 10, 12, 20, 25, 13, 22], viên đỏ là viên đầu tiên (15).',
     input: NO_INPUT, output: 'Dòng 1: dãy sau khi phân hoạch.\nDòng 2: pivot index=vị trí viên đỏ (từ 0) comparisons=số lần so sánh.', note: 'Thứ tự các viên trong từng bên có thể khác nhau tùy cách phân hoạch.', hideAnswer: true,
   },
   'L8-07': {
-    problem: 'Cho dãy S = [15, 10, 12, 20, 25, 13, 22].\n\nMinh họa sắp xếp nhanh (Quick Sort): phân hoạch rồi gọi đệ quy cho hai bên. Ghi lại dãy sau từng lần phân hoạch, rồi viết chương trình. Pivot là phần tử ở giữa.\n\n' + HOARE,
-    input: N_ARRAY, output: PARTITIONS, note: 'Nếu chọn pivot khác, các bước trung gian sẽ khác nhưng dãy cuối phải giống.', hideAnswer: true,
+    problem: 'Cho dãy S = [15, 10, 12, 20, 25, 13, 22].\n\nMinh họa sắp xếp nhanh (Quick Sort): phân hoạch rồi gọi đệ quy cho hai bên. Ghi lại dãy sau từng lần phân hoạch trên giấy, rồi viết chương trình in dãy đã sắp xếp. Pivot là phần tử ở giữa.\n\n' + HOARE,
+    input: N_ARRAY, output: SORTED, note: 'Nếu chọn pivot khác, các bước trung gian sẽ khác nhưng kết quả phải giống.\n' + FINAL_ONLY,
   },
   'L8-08': {
-    problem: 'Làm trên giấy: minh họa sắp xếp nhanh (Quick Sort) với dãy 10 số\n\n[21, 15, 3, 9, 21, 6, 27, 4, 10, 16]\n\nGhi rõ bạn chọn pivot thế nào và dãy sau từng lần phân hoạch. Để đối chiếu với kết quả mẫu, chọn pivot là phần tử ở giữa.\n\n' + HOARE,
-    input: N_ARRAY, output: PARTITIONS, note: 'Nếu chọn pivot khác, các bước trung gian sẽ khác nhưng dãy cuối phải giống.', hideAnswer: true,
+    problem: 'Làm trên giấy: minh họa sắp xếp nhanh (Quick Sort) với dãy 10 số\n\n[21, 15, 3, 9, 21, 6, 27, 4, 10, 16]\n\nGhi rõ bạn chọn pivot thế nào và dãy sau từng lần phân hoạch. Để đối chiếu với code mẫu, chọn pivot là phần tử ở giữa. Sau đó viết chương trình in dãy đã sắp xếp.\n\n' + HOARE,
+    input: N_ARRAY, output: SORTED, note: 'Nếu chọn pivot khác, các bước trung gian sẽ khác nhưng kết quả phải giống.\n' + FINAL_ONLY,
   },
   'L8-09': {
     problem: 'Cài đặt Quick Sort với pivot là phần tử đầu đoạn (quicksort1 và partition1):\n1. pivot = a[l], j = l.\n2. Với i từ l+1 đến r: nếu a[i] < pivot thì j++ và đổi chỗ a[i], a[j].\n3. Đổi chỗ a[l], a[j]; pivot nằm đúng ở vị trí j.\n\nChạy với hai dãy và so sánh số lần phân hoạch:\na) [15, 10, 12, 20, 25, 13, 22]\nb) [25, 22, 20, 15, 13, 12, 10] (giảm dần)\n\nVì sao dãy giảm dần là trường hợp xấu? Độ phức tạp khi đó là bao nhiêu?',
-    input: N_ARRAY, output: PARTITIONS, hideAnswer: true,
+    input: N_ARRAY, output: SORTED, note: 'Chỉ in kết quả cuối cùng. Để đếm số lần phân hoạch, chạy code ở chế độ Trực quan hóa và đếm số lần hàm phân hoạch được gọi.',
   },
   'L8-10': {
     problem: 'Cải tiến Quick Sort bằng pivot ngẫu nhiên (quicksort2 và partition2): chọn ngẫu nhiên một chỉ số trong [low, high], đổi phần tử đó lên đầu đoạn, rồi phân hoạch như với pivot đầu đoạn.\n\nChạy với dãy giảm dần [25, 22, 20, 15, 13, 12, 10] và so sánh số lần phân hoạch với khi luôn chọn pivot đầu đoạn. Cách này có loại bỏ hoàn toàn trường hợp xấu không?',
-    input: N_ARRAY, output: PARTITIONS, note: 'Các bước trung gian thay đổi theo số ngẫu nhiên; chỉ dòng cuối phải giống.', hideAnswer: true,
+    input: N_ARRAY, output: SORTED, note: 'Các bước trung gian thay đổi theo số ngẫu nhiên nhưng kết quả luôn giống nhau.\nChỉ in kết quả cuối cùng. Để đếm số lần phân hoạch, chạy code ở chế độ Trực quan hóa và đếm số lần hàm phân hoạch được gọi.',
   },
   // ---------- L9 ----------
   'L9-01': {
@@ -416,23 +416,23 @@ export const EXERCISE_PROBLEMS: Record<string, ExerciseProblem> = {
   },
   'L9-06': {
     problem: 'Tòa nhà có height tầng, thả trứng từ tầng breaking trở lên thì vỡ. Bạn có vô số quả trứng. Dùng tìm kiếm nhị phân để tìm tầng cao nhất thả trứng không vỡ:\n• low = 1, high = height; mỗi vòng thử tầng mid = (low+high)/2.\n• Trứng vỡ: tầng an toàn nằm dưới mid.\n• Trứng không vỡ: mid an toàn, thử các tầng cao hơn.',
-    input: 'Hai số height và breaking.', output: 'Mỗi vòng một dòng: low high mid.\nDòng cuối: safe=tầng an toàn cao nhất steps=số lần thả.',
+    input: 'Hai số height và breaking.', output: 'safe=tầng an toàn cao nhất steps=số lần thả.', note: FINAL_ONLY,
   },
   'L9-07': {
-    problem: 'Cho danh sách S gồm n số nguyên đã sắp tăng dần và số x. Viết hàm bin_search tìm kiếm nhị phân: trả về chỉ số của x (tính từ 0), hoặc −1 nếu không có.\n\nÁp dụng với S = [11, 17, 26, 28, 37, 45, 53, 59]: lần lượt tìm x = 53, x = 37 và x = 31. Ghi lại low, high, mid ở từng vòng.',
-    input: 'Dòng 1: n.\nDòng 2: n số tăng dần.\nDòng 3: x.', output: 'Mỗi vòng một dòng: low high mid.\nDòng cuối: index=chỉ số hoặc -1 steps=số vòng lặp.',
+    problem: 'Cho danh sách S gồm n số nguyên đã sắp tăng dần và số x. Viết hàm bin_search tìm kiếm nhị phân: trả về chỉ số của x (tính từ 0), hoặc −1 nếu không có.\n\nÁp dụng với S = [11, 17, 26, 28, 37, 45, 53, 59]: lần lượt tìm x = 53, x = 37 và x = 31. Ghi lại low, high, mid ở từng vòng trên giấy.',
+    input: 'Dòng 1: n.\nDòng 2: n số tăng dần.\nDòng 3: x.', output: 'index=chỉ số hoặc -1 steps=số vòng lặp.', note: FINAL_ONLY,
   },
   'L9-08': {
-    problem: 'Xét thuật toán tìm kiếm nhị phân trên danh sách N phần tử đã sắp tăng dần.\na) Trường hợp tốt nhất xảy ra khi nào, tốn bao nhiêu vòng lặp?\nb) Sau mỗi vòng lặp, không gian tìm kiếm còn lại bao nhiêu phần tử? Sau k vòng thì sao?\nc) Suy ra số vòng lặp trong trường hợp xấu nhất và Big-O.\nd) Danh sách 1 triệu phần tử cần nhiều nhất khoảng bao nhiêu vòng?\n\nKiểm chứng bằng chương trình in low, high, mid từng vòng, với S = [11, 17, 26, 28, 37, 45, 53, 59] và x = 31 (không có trong S).',
-    input: 'Dòng 1: n.\nDòng 2: n số tăng dần.\nDòng 3: x.', output: 'Mỗi vòng một dòng: low high mid.\nDòng cuối: index=chỉ số hoặc -1 steps=số vòng lặp.', hideAnswer: true,
+    problem: 'Xét thuật toán tìm kiếm nhị phân trên danh sách N phần tử đã sắp tăng dần.\na) Trường hợp tốt nhất xảy ra khi nào, tốn bao nhiêu vòng lặp?\nb) Sau mỗi vòng lặp, không gian tìm kiếm còn lại bao nhiêu phần tử? Sau k vòng thì sao?\nc) Suy ra số vòng lặp trong trường hợp xấu nhất và Big-O.\nd) Danh sách 1 triệu phần tử cần nhiều nhất khoảng bao nhiêu vòng?\n\nKiểm chứng bằng chương trình in chỉ số tìm được và số vòng lặp, với S = [11, 17, 26, 28, 37, 45, 53, 59] và x = 31 (không có trong S).',
+    input: 'Dòng 1: n.\nDòng 2: n số tăng dần.\nDòng 3: x.', output: 'index=chỉ số hoặc -1 steps=số vòng lặp.', note: FINAL_ONLY, hideAnswer: true,
   },
   'L9-09': {
-    problem: 'Cho S = [11, 17, 26, 28, 37, 45, 53, 59]. Thêm lệnh in low, high, mid vào hàm bin_search và đếm số vòng lặp khi:\na) Tìm x = 28.\nb) Tìm x = 77.\n\nDự đoán số vòng trước khi chạy, rồi giải thích vì sao hai kết quả khác nhau.',
-    input: 'Dòng 1: n.\nDòng 2: n số tăng dần.\nDòng 3: x.', output: 'Mỗi vòng một dòng: low high mid.\nDòng cuối: index=chỉ số hoặc -1 steps=số vòng lặp.', hideAnswer: true,
+    problem: 'Cho S = [11, 17, 26, 28, 37, 45, 53, 59]. Thêm biến đếm số vòng lặp vào hàm bin_search, rồi chạy khi:\na) Tìm x = 28.\nb) Tìm x = 77.\n\nDự đoán số vòng trước khi chạy, rồi giải thích vì sao hai kết quả khác nhau.',
+    input: 'Dòng 1: n.\nDòng 2: n số tăng dần.\nDòng 3: x.', output: 'index=chỉ số hoặc -1 steps=số vòng lặp.', note: FINAL_ONLY, hideAnswer: true,
   },
   'L9-10': {
-    problem: 'Tòa nhà có height = 100 tầng, thả trứng từ tầng breaking trở lên thì vỡ, số trứng không giới hạn. Dùng tìm kiếm nhị phân (low = 1, high = height, mid = (low+high)/2), in low, high, mid ở từng vòng và đếm số lần thả khi:\na) breaking = 50\nb) breaking = 51\n\nSo sánh với số lần thả nếu thử tuần tự từ tầng 1.',
-    input: 'Hai số height và breaking.', output: 'Mỗi vòng một dòng: low high mid.\nDòng cuối: safe=tầng an toàn cao nhất steps=số lần thả.', note: 'Số vòng có thể chênh nhau 1 tùy cách viết điều kiện dừng.', hideAnswer: true,
+    problem: 'Tòa nhà có height = 100 tầng, thả trứng từ tầng breaking trở lên thì vỡ, số trứng không giới hạn. Dùng tìm kiếm nhị phân (low = 1, high = height, mid = (low+high)/2) và đếm số lần thả khi:\na) breaking = 50\nb) breaking = 51\n\nSo sánh với số lần thả nếu thử tuần tự từ tầng 1.',
+    input: 'Hai số height và breaking.', output: 'safe=tầng an toàn cao nhất steps=số lần thả.', note: 'Số vòng có thể chênh nhau 1 tùy cách viết điều kiện dừng.\n' + FINAL_ONLY, hideAnswer: true,
   },
   'L9-11': {
     problem: 'Viết hàm roman_to_int đổi một số La Mã hợp lệ sang số nguyên.\n\nGiá trị ký hiệu: I = 1, V = 5, X = 10, L = 50, C = 100, D = 500, M = 1000.\n\nQuy tắc: cộng giá trị các ký hiệu từ trái sang phải; riêng ký hiệu nhỏ đứng ngay trước ký hiệu lớn hơn thì trừ đi. Ví dụ MDCLXVI = 1666, MCDXLIV = 1444.',

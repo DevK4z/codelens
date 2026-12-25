@@ -33,7 +33,7 @@ export const TOKENS: Checker = {
 export const LAST_LINE: Checker = {
   native: 'last-line',
   accepts: (_i, expected, actual) => equal(rows(actual).pop() ?? [], rows(expected).pop() ?? []),
-  note: 'Các dòng trung gian phụ thuộc cách cài đặt nên chỉ so dòng cuối.',
+  note: 'Thứ tự hai bên pivot tùy cách phân hoạch nên chỉ so dòng cuối.',
 };
 
 export const ANY_ORDER: Checker = {
@@ -142,7 +142,12 @@ export const MAZE: Checker = {
   note: 'Đường đi nào hợp lệ cũng được chấp nhận.',
 };
 
-export interface Difference { kind: 'empty' | 'spacing' | 'prompt' | 'letter-case' | 'missing' | 'extra' | 'value'; index: number; expected?: string; actual?: string }
+export interface Difference {
+  kind: 'empty' | 'spacing' | 'prompt' | 'steps' | 'letter-case' | 'missing' | 'extra' | 'value';
+  index: number; expected?: string; actual?: string;
+  /** For `steps`: how many lines come before the right answer. */
+  lines?: number;
+}
 
 /** Where a wrong output first leaves the expected one, and whether only the formatting is off. */
 export function firstDifference(expected: string, actual: string): Difference {
@@ -153,6 +158,9 @@ export function firstDifference(expected: string, actual: string): Difference {
   if (!a.length) return { kind: 'empty', ...at };
   if (a.join('') === b.join('')) return { kind: 'spacing', ...at };
   if (a.join(' ').toLowerCase() === b.join(' ').toLowerCase()) return { kind: 'letter-case', ...at };
+  // The whole answer is there, below lines nobody asked for: the array after every pass, a prompt…
+  const got = rows(actual), want = rows(expected), lines = got.length - want.length;
+  if (want.length && lines > 0 && want.every((row, k) => equal(row, got[lines + k]))) return { kind: 'steps', index: 0, actual: got[0].join(' '), lines };
   // Prompts such as "Nhap n: " put extra words before (or between) the right answer.
   if (b.length && a.length > b.length && a.some(w => /[A-Za-zÀ-ỹ]/.test(w)) && isWordSubsequence(b, a)) return { kind: 'prompt', ...at };
   return { kind: i >= a.length ? 'missing' : i >= b.length ? 'extra' : 'value', ...at };

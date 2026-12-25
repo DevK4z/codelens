@@ -13,3 +13,7 @@ test('no statement sends the student to a slide for its data', () => {
     assert.ok(p.problem.length > 60, id);
   }
 });
+
+test('no statement asks the program to print every step or the result again', () => {
+  for (const [id, p] of Object.entries(EXERCISE_PROBLEMS)) assert.doesNotMatch(p.output ?? '', /(mỗi|từng) (lượt|lần|vòng|thao tác|bước)|in thêm|in lại/i, id);
+});

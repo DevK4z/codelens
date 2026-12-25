@@ -29,6 +29,7 @@ const ADVICE: Record<EditKind, Advice> = {
   negate: { topic: 'điều kiện bị đảo', ask: 'Khối lệnh này cần chạy khi điều kiện đúng hay khi sai?', why: 'Điều kiện đang ngược với ý định.' },
   'real-division': { topic: 'phép chia số nguyên', ask: 'Khi chia hai số nguyên, C++ giữ lại phần thập phân hay bỏ đi?', why: 'Chia hai số nguyên trong C++ sẽ bỏ phần thập phân. Cần đổi ít nhất một vế sang số thực.' },
   prompt: { topic: 'chữ in thừa', ask: 'Đề bài yêu cầu in những gì? Máy chấm so toàn bộ những gì chương trình in ra, kể cả lời nhắc nhập.', why: 'Phần chữ này không có trong output của đề nên bị tính là sai, dù phép tính có thể đã đúng.' },
+  'extra-print': { topic: 'in nhiều hơn đề yêu cầu', ask: 'Lệnh in này chạy bao nhiêu lần, và lúc nó chạy thì kết quả đã xong chưa? Đề chỉ cần kết quả cuối cùng, in một lần.', why: 'Các dòng in thêm làm output khác đáp án, dù kết quả cuối cùng đúng. Muốn xem từng bước, hãy xem ở phần trực quan thay vì in ra.' },
   spelling: { topic: 'chữ hoa / chữ thường trong đáp án', ask: 'So từng ký tự: đề yêu cầu in chính xác chữ gì?', why: 'Máy chấm phân biệt chữ hoa và chữ thường.' },
   separator: { topic: 'dấu cách giữa các kết quả', ask: 'Các giá trị in ra có bị dính liền nhau không?', why: 'Thiếu dấu cách nên nhiều giá trị dính thành một.' },
   overflow: { topic: 'tràn số', ask: 'Đáp án lớn nhất có thể là bao nhiêu? Kiểu int chỉ chứa được tới khoảng 2,1 tỉ.', why: 'Kết quả vượt giới hạn của int nên bị tràn. long long chứa được tới khoảng 9,2 × 10¹⁸.' },
@@ -47,6 +48,22 @@ export interface ChangedLine { line: number; before: string; after: string }
 export function changedLines(code: string, fixed: string): ChangedLine[] {
   const a = code.split('\n'), b = fixed.split('\n');
   return a.flatMap((before, i) => before === b[i] ? [] : [{ line: i + 1, before, after: b[i] ?? '' }]);
+}
+
+/**
+ * The lines a changed line becomes in the editor: none when the fix emptied it, more when it moved
+ * print statements there (see `layout` in prints.ts), which then start on a line of their own after a `}`.
+ */
+export function tidied(before: string, after: string): string[] {
+  if (!after.trim()) return before.trim() ? [] : [after];
+  const [first, ...rest] = after.split('\v'), brace = before.trimEnd(), indent = /^\s*/.exec(before)![0];
+  const moved = brace.trim() === '}' && first.startsWith(brace) ? first.slice(brace.length).trim() : '';
+  return [...(moved ? [brace, indent + moved] : [first]), ...rest.map(line => indent + line)];
+}
+/** The corrected program as the learner gets it. Only here may lines come and go. */
+export function applied(code: string, fixed: string): string {
+  const before = code.split('\n');
+  return fixed.split('\n').flatMap((line, i) => tidied(before[i] ?? '', line)).join('\n');
 }
 
 /** Name of the function a line belongs to, to say where to look without naming the line. */
@@ -104,15 +121,19 @@ class WrittenCells {
   has(event: TraceEvent, path: string) { return this.changed.has(this.key(event, path)); }
 }
 
-/** First step where the learner's run stops matching the run of the corrected program. */
-export function firstDivergence(mine: TraceEvent[], fixed: TraceEvent[]): Divergence | undefined {
+/**
+ * First step where the learner's run stops matching the run of the corrected program. When the paths
+ * split, the choice was made one step earlier; with `extra`, the learner's run does something the other
+ * leaves out, so that very step is the one to look at.
+ */
+export function firstDivergence(mine: TraceEvent[], fixed: TraceEvent[], extra = false): Divergence | undefined {
   const show = (v: unknown) => { const text = v === null ? 'chưa có giá trị' : formatObserved(v); return text.length > 60 ? `${text.slice(0, 57)}…` : text; };
   // Array cells the program has not written yet hold leftovers that differ from run to run.
   const mineWrote = new WrittenCells(), fixedWrote = new WrittenCells();
   for (let i = 0; i < mine.length; i++) {
     const a = mine[i], b = fixed[i];
     if (!b) return { step: i, line: a.line };
-    if (a.line !== b.line || a.callStack.length !== b.callStack.length) return { step: Math.max(0, i - 1), line: mine[Math.max(0, i - 1)].line };
+    if (a.line !== b.line || a.callStack.length !== b.callStack.length) { const step = extra ? i : Math.max(0, i - 1); return { step, line: mine[step].line }; }
     mineWrote.see(a); fixedWrote.see(b);
     for (const name of Object.keys(a.variables)) {
       if (!(name in b.variables) || a.unset?.includes(name) && b.unset?.includes(name)) continue;
@@ -135,6 +156,7 @@ export function describeFailure(result: TestResult): string {
     case 'empty': return 'Chương trình chạy xong nhưng không in gì.';
     case 'spacing': return 'Các ký tự in ra đã đúng, chỉ sai chỗ dấu cách hoặc xuống dòng.';
     case 'letter-case': return `Giá trị đã đúng, chỉ khác chữ hoa/thường: cần in "${cut(d.expected)}" nhưng bạn in "${cut(d.actual)}".`;
+    case 'steps': return `Kết quả cuối cùng đã đúng, nhưng chương trình còn in thêm ${d.lines} dòng trước đó, bắt đầu từ "${cut(d.actual)}". Chỉ cần in kết quả cuối cùng, một lần.`;
     case 'prompt': return 'Đáp án đúng có nằm trong những gì bạn in, nhưng chương trình còn in thêm chữ mà đề không yêu cầu.';
     case 'missing': return `Bạn in đúng ${d.index} giá trị đầu rồi thiếu phần còn lại; ${at} phải là "${cut(d.expected)}".`;
     case 'extra': return `Bạn đã in đủ đáp án nhưng còn in thừa, bắt đầu từ "${cut(d.actual)}".`;

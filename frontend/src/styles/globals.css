@@ -229,7 +229,7 @@ button, select, input, textarea { transition:background-color .15s, border-color
 .check-steps p { margin-top:2px; color:var(--text-secondary); }
 .check-diff { display:flex; flex-direction:column; gap:6px; }
 .check-diff pre { padding:3px 8px; } .check-diff pre span { display:inline-block; min-width:44px; color:var(--text-secondary); user-select:none; }
-.check-diff .is-old { background:#dc26261a; border-radius:6px 6px 0 0; } .check-diff .is-new { background:#16a34a1f; border-radius:0 0 6px 6px; }
+.check-diff .is-old { background:#dc26261a; border-radius:6px 6px 0 0; } .check-diff .is-new { background:#16a34a1f; border-radius:0 0 6px 6px; } .check-diff .is-old:only-child { border-radius:6px; } .check-diff .is-new:not(:last-child) { border-radius:0; }
 .check-buttons { display:flex; flex-wrap:wrap; gap:8px; }
 .check-error { color:#b91c1c; } .dark .check-error { color:#fca5a5; }
 .check-setup label { display:flex; flex-direction:column; gap:4px; font-weight:500; }
