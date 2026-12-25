@@ -30,6 +30,7 @@ CodeLens kết hợp trình soạn thảo, dữ liệu đầu vào, bản ghi th
 | Trình soạn thảo Monaco | Viết C++, tô màu cú pháp và đánh dấu dòng đang xem |
 | STDIN | Nhập dữ liệu đầu vào trước khi chạy |
 | Execution trace | Ghi trạng thái thực thi từ chương trình được chèn mã theo dõi |
+| Kiểm tra bằng test | Sinh test, chấm code, rồi trực quan nếu đúng hoặc hướng dẫn sửa ngay trên code của bạn nếu sai |
 | Trace player | Phát/tạm dừng, tiến/lùi, kéo timeline; tốc độ 0.25×–4× |
 | Mảng và biến | Quan sát giá trị, chỉ số và các thao tác được trace ghi nhận |
 | Call stack | Theo dõi lời gọi và trả về của hàm, hỗ trợ học đệ quy |
@@ -125,6 +126,27 @@ Chọn bài mẫu có thể phát bản ghi có sẵn. Đây không phải bằn
 | Giai thừa | `5` | Các tầng gọi hàm và giá trị trả về |
 
 Các bài mảng dùng `arr[10]`: nhập `0 <= n <= 10`. Bài giai thừa dùng `int`: nhập `0 <= n <= 12`.
+
+### Kiểm tra bằng test
+
+Nút **Kiểm tra** cạnh nút Chạy chấm code như một trang lập trình thi đấu, ngay trong chế độ Trực quan hóa:
+
+1. Sinh tối đa 20 test ngẫu nhiên (test nhỏ trước), tính đáp án bằng code đúng, rồi chạy code của bạn trên các test đó.
+2. **Đúng hết:** trực quan hóa code của bạn với input đang nhập, hoặc input ví dụ của bài nếu ô STDIN trống.
+3. **Có test sai:** trực quan hóa code của bạn trên test sai nhỏ nhất, cho biết output khác ở đâu và các test sai có điểm chung gì. Sau đó ứng dụng thử các sửa đổi nhỏ (một hoặc hai chỗ) trên chính code đó. Gợi ý mở dần: loại lỗi → dòng cần xem kèm câu hỏi → thay đổi cụ thể. **Sửa vào code và kiểm tra lại** áp dụng thay đổi; **Hoàn tác sửa** trả lại code cũ.
+
+Một cách sửa chỉ được đưa ra sau khi code đã sửa qua hết test ban đầu và một bộ test mới (nếu bài có sinh test). Đây vẫn là kết quả chạy test, không phải chứng minh code đúng.
+
+**Bài trong ngân hàng** dùng code mẫu để tính đáp án. Bài không đọc input chỉ có một test; hai mục `L3.1-09` và `L4-05` không chấm được và ứng dụng nói rõ lý do. **Code tự do** cần bạn cung cấp nguồn đáp án: một code chắc chắn đúng (có thể chậm) cùng mẫu input, hoặc một input kèm đáp án. Mẫu input, ví dụ:
+
+```text
+{n:1..8}
+{-20..20 * n}
+```
+
+là số `n` từ 1 đến 8, dòng sau có `n` số từ -20 đến 20. Thêm `tăng` để dãy tăng dần, `khác nhau` để không trùng; `{abc * n}` là xâu `n` ký tự.
+
+Giới hạn: nếu code thiếu cả một bước xử lý hoặc dùng sai thuật toán, ứng dụng nói rõ là chưa tìm được cách sửa và chỉ đưa gợi ý chung. Bài mã đi tuần và mê cung (`L2-11`, `L2-13`) có nhiều đáp án nên chỉ chấm, không tự tìm cách sửa. Mỗi lần kiểm tra gửi khoảng 3–12 yêu cầu tới backend; khi chạm giới hạn mỗi phút, ứng dụng tự chờ rồi chạy tiếp.
 
 ## STDIN và STDOUT
 
@@ -333,8 +355,11 @@ Từ thư mục `frontend`:
 
 ```bash
 npm ci
+npm test
 npm run build
 ```
+
+Phần kiểm tra bằng test cần GCC có `bits/stdc++.h`. Trên macOS, chỉ tới GCC bằng biến `CXX`, ví dụ `CXX=g++-16 npm test`; nếu không, các test cần trình biên dịch sẽ được bỏ qua.
 
 Từ thư mục gốc:
 

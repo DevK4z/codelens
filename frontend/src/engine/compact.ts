@@ -116,3 +116,7 @@ export function dropDeletedNodes(trace: TraceEvent[], code: string): TraceEvent[
     return { ...event, heap: Object.fromEntries(Object.entries(event.heap).filter(([key]) => !freed.has(key))) };
   });
 }
+
+/** Everything a recorded run goes through before it is shown. */
+export const prepareTrace = (trace: TraceEvent[], code: string): TraceEvent[] =>
+  dropDeletedNodes(hideUninitialized(compactTrace(trace, code), code), code);

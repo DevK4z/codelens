@@ -1,4 +1,4 @@
-import { Play, Loader2, Terminal, Sparkles, Code2, FlaskConical, BookOpen, X, CheckCircle2, AlertTriangle, CircleDashed, ChevronDown, ChevronUp } from 'lucide-react';
+import { Play, Loader2, Terminal, Sparkles, Code2, FlaskConical, BookOpen, X, CheckCircle2, AlertTriangle, CircleDashed, ChevronDown, ChevronUp, ListChecks } from 'lucide-react';
 import { SampleSelector } from './components/SampleSelector';
 import { lazy, useCallback, useMemo, useState, useEffect, useRef, type CSSProperties } from 'react';
 import { Header } from './components/Header';
@@ -12,14 +12,14 @@ import { ControlBar } from './components/ControlBar';
 import { VisualizationPanel } from './components/VisualizationPanel';
 import { BottomTabs } from './components/BottomTabs';
 import { SimpleStepExplanation } from './components/SimpleStepExplanation';
-import { executeCode, healthCheck, API_BASE } from './engine/api';
+import { executeCode, executeCodePatiently, healthCheck, API_BASE } from './engine/api';
 import { useTracePlayer } from './engine/tracePlayer';
 import { TraceEvent, VariableRoleMap, ThemeMode } from './engine/types';
 import { SAMPLES } from './data/samples';
 import { EXERCISE_SOLUTIONS } from './data/exerciseSolutions';
 import { SamplePreview, PreviewSample } from './components/SamplePreview';
 import { withHeap } from './engine/heap';
-import { compactTrace, dropDeletedNodes, hideUninitialized } from './engine/compact';
+import { prepareTrace } from './engine/compact';
 import { readOpenExercise, readSavedRun, saveOpenExercise, saveRun, type RunDraft } from './utils/savedRun';
 import { analyzeTrace, frameLine, nextRunOf, runningCounts, stepOver } from './engine/traceFacts';
 import { detectStructures, isContainer } from './engine/structures';
@@ -32,6 +32,7 @@ import type { ExamSpec } from './data/exams';
 const ExamMode = lazy(() => import('./components/ExamMode').then(m => ({ default: m.ExamMode })));
 const ExerciseBankModal = lazy(() => import('./components/ExerciseBankModal').then(m => ({ default: m.ExerciseBankModal })));
 const TutorPanel = lazy(() => import('./components/TutorPanel').then(m => ({ default: m.TutorPanel })));
+const CheckPanel = lazy(() => import('./components/CheckPanel').then(m => ({ default: m.CheckPanel })));
 const loadDemoTraces = () => import('./data/demoTraces');
 
 function App() {
@@ -75,6 +76,11 @@ function App() {
   // Phones show one pane at a time.
   const [mobilePane, setMobilePane] = useState<'code' | 'result'>('code');
   const [tutorOpen, setTutorOpen] = useState(false);
+  // Bảng chấm bằng test: 0 là đóng, mỗi lần nhấn Kiểm tra tăng một.
+  const [checkRequest, setCheckRequest] = useState(0);
+  const [isChecking, setIsChecking] = useState(false);
+  // Chế độ Chạy C++ không có bảng chấm; quay lại Trực quan hóa không được tự chấm lần nữa.
+  useEffect(() => { if (executionMode === 'run') setCheckRequest(0); }, [executionMode]);
   // Why a run stopped early, so the tutor can point at an endless loop.
   const [runLimits, setRunLimits] = useState({ time: false, steps: false });
 
@@ -298,7 +304,7 @@ function App() {
       const gdb = !!fallback?.trace?.[0]?.detail?.startsWith('GCC/GDB:');
       // Người học có thể đã sửa code, chạy hoặc rời mẫu trong lúc tải.
       if (!fallback?.trace || runId !== runIdRef.current) return;
-      setTrace(gdb ? dropDeletedNodes(hideUninitialized(compactTrace(withHeap(fallback.trace), sample.code), sample.code), sample.code) : fallback.trace);
+      setTrace(gdb ? prepareTrace(withHeap(fallback.trace), sample.code) : fallback.trace);
       setIsDemo(true);
       setSandboxWarning('Bản ghi bài mẫu: đúng với code và input gốc. Nhấn Chạy để thực thi trên backend.');
       reset();
@@ -310,7 +316,20 @@ function App() {
     setVariableRoles(prev => ({ ...prev, [varName]: role as any }));
   };
 
-  const handleRun = async () => {
+  const handleRun = () => runProgram(code, stdin, executionMode);
+
+  /** Bảng chấm chọn sẵn code và input cần xem từng bước. */
+  const visualize = (program: string, input: string) => {
+    setStdin(input); setExecutionMode('visualize');
+    return runProgram(program, input, 'visualize', executeCodePatiently);
+  };
+  const startCheck = () => {
+    if (executionMode !== 'visualize') changeMode('visualize');
+    setShowProblem(false); setMobilePane('result');
+    setCheckRequest(n => n + 1);
+  };
+
+  const runProgram = async (code: string, stdin: string, executionMode: 'run' | 'visualize', execute: typeof executeCodePatiently = executeCode) => {
     // Save synchronously before any backend request; failed runs are preserved too.
     if (!sampleWorkspace) {
       const saved = saveRun({ code, stdin, mode: executionMode, standard }, undefined, selectedExercise?.id);
@@ -340,7 +359,7 @@ function App() {
         await checkConnection();
         return;
       }
-      const response = await executeCode(code, stdin, executionMode, standard);
+      const response = await execute(code, stdin, executionMode, standard);
 
       // Bỏ qua kết quả nếu người dùng đã nhấn Chạy lần khác
       if (currentRunId !== runIdRef.current) return;
@@ -359,7 +378,7 @@ function App() {
       connectionCheckId.current += 1;
       setBackendAvailable(true);
       setConnectionError(null);
-      setTrace(dropDeletedNodes(hideUninitialized(compactTrace(response.trace, code), code), code));
+      setTrace(prepareTrace(response.trace, code));
       setTraceCode(code);
       setTraceStdin(stdin);
       setStdout(response.stdout || '');
@@ -558,6 +577,9 @@ function App() {
             <select aria-label="Chuẩn C++" value={standard} disabled={isLoading} onChange={e => { invalidateRun(); setStandard(e.target.value as 'gnu++17' | 'gnu++20'); setTrace([]); setStdout(''); }}>
               <option value="gnu++17">GNU++17</option><option value="gnu++20">GNU++20</option>
             </select>
+            <button className="check-button" onClick={startCheck} disabled={isLoading || isChecking} title="Sinh test, chấm code, rồi trực quan nếu đúng hoặc hướng dẫn sửa nếu sai">
+              {isChecking ? <Loader2 size={16} className="animate-spin" /> : <ListChecks size={16} />}Kiểm tra
+            </button>
             <button className="run-button" onClick={handleRun} disabled={isLoading} title="Chạy (Ctrl + Enter)" aria-label="Chạy">
               {isLoading ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}
               {isLoading ? 'Đang chạy…' : 'Chạy'}
@@ -614,6 +636,12 @@ function App() {
               <div className="empty-icon"><Terminal size={30} /></div><p className="eyebrow">TỪ Ý TƯỞNG ĐẾN KẾT QUẢ</p><h2>Thử nghiệm ý tưởng của bạn</h2><p>Viết code, nhập dữ liệu và nhấn Chạy.<br />Kết quả sẽ xuất hiện tại đây.</p><kbd>Ctrl + Enter</kbd>
             </div>}
           </section> : <>
+          {checkRequest > 0 && <LazyBoundary what="bảng kiểm tra" onClose={() => setCheckRequest(0)}><CheckPanel
+            request={checkRequest} code={code} stdin={stdin} standard={standard} exercise={selectedExercise}
+            trace={isStale ? [] : trace} traceCode={traceCode} traceStdin={traceStdin}
+            onVisualize={visualize} onJump={step => { setIsPlaying(false); goToStep(step); document.querySelector('.viz-slot')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }} onChangeInput={editInput} onChangeCode={editCode}
+            onBusy={setIsChecking} onClose={() => { setCheckRequest(0); setIsChecking(false); }}
+          /></LazyBoundary>}
           <div className="viz-slot">
             <VisualizationPanel
               prevEvent={isStale ? null : prevEvent}
