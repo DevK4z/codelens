@@ -42,7 +42,6 @@ const invalid = (detail: string) => new ApiError(422, 'invalid_judge', detail);
 
 /**
  * Contest-style comparison: ignore trailing spaces on each line and trailing blank lines.
- * Keep in step with normalizeOutput in frontend/src/engine/examGrading.ts.
  */
 export function normalizeOutput(text: string): string {
   return text.replace(/\r\n?/g, '\n').split('\n').map(line => line.replace(/\s+$/, '')).join('\n').replace(/\n+$/, '');
@@ -68,12 +67,18 @@ function readBody(req: Request) {
   return { code, language: language as Language, standard: standard as 'gnu++17' | 'gnu++20', cases };
 }
 
+/** LocalRunner has no isolation, so it only judges for the developer's own machine. */
+export function assertRunnerAllowed(req: Request) {
+  if (runnerKind() === 'local' && !isDirectLocal(req)) throw new ApiError(503, 'local_runner_not_public', LOCAL_RUNNER_PUBLIC_ERROR);
+}
+
 export async function judge(req: Request): Promise<JudgeResponse> {
-  const kind = runnerKind();
-  // LocalRunner has no isolation, so it only judges for the developer's own machine.
-  if (kind === 'local' && !isDirectLocal(req)) throw new ApiError(503, 'local_runner_not_public', LOCAL_RUNNER_PUBLIC_ERROR);
-  const { code, language, standard, cases } = readBody(req);
-  const runner = createRunner(kind);
+  assertRunnerAllowed(req);
+  return judgeCases(readBody(req));
+}
+
+export async function judgeCases({ code, language, standard, cases }: ReturnType<typeof readBody>): Promise<JudgeResponse> {
+  const runner = createRunner(runnerKind());
   const started = Date.now();
   try {
     return await gate(async () => {

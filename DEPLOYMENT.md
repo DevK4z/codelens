@@ -38,6 +38,21 @@ Sau đó mỗi lần push thay đổi trong `backend/`, `runner/` hoặc `render
 
 Trên free, `RUN_TIMEOUT_MS=20000` cho GDB đủ thời gian (mặc định 5s sẽ hết giờ) và `MAX_CONCURRENT_RUNS=1` để 512 MB không bị tràn. Đổi sang `plan: starter` thì nên đặt lại `RUN_TIMEOUT_MS=5000` để vòng lặp vô hạn bị dừng sớm hơn.
 
+## Bảo mật phòng thi
+
+Áp dụng cho cả hai cách triển khai. Đặt các biến này ở backend rồi khởi động lại:
+
+| Biến | Tác dụng |
+| --- | --- |
+| `EXAM_SECRET` | Khóa niêm phong phiên thi và ký kết quả, ít nhất 32 ký tự (`openssl rand -base64 32`). **Nên đặt**: thiếu thì mỗi lần backend khởi động lại (gói free ngủ sau 15 phút), bài thi đang làm bị mất và mã xác nhận cũ hết hiệu lực. `render.yaml` tự sinh biến này khi Blueprint đồng bộ; service tạo tay thì thêm ở **Environment**. Đổi khóa cũng làm mã xác nhận cũ hết hiệu lực. |
+| `EXAM_REVIEW=off` | Dùng trong lúc thi chính thức: chỉ trả điểm, không trả đáp án và lời giải, khóa chế độ luyện tập. Thi xong thì bỏ. |
+| `SEB_KEYS` | Config Key hoặc Browser Exam Key của tệp cấu hình Safe Exam Browser, dạng hex, cách nhau bằng dấu phẩy. |
+| `SEB_REQUIRED=true` | Bài thi có giám sát chỉ mở được trong SEB có khóa khớp `SEB_KEYS`. |
+
+Để bắt buộc dùng SEB: mở [`seb/codelens.seb`](seb/codelens.seb) bằng SEB Config Tool, đặt mật khẩu thoát và mật khẩu quản trị, bật **Use Browser Exam Key & Config Key** (thẻ Exam), lưu thành tệp mới rồi chép Config Key vào `SEB_KEYS`. Đừng dùng khóa của tệp có sẵn trong repo: tệp đó công khai nên ai cũng tính được khóa. Hãy thi thử bằng đúng tệp mới trước ngày thi.
+
+Địa chỉ trang thi phải nằm trong `CORS_ORIGINS`, nếu không máy chủ coi SEB là chưa kiểm chứng.
+
 ## Cách 2: VPS có Docker
 
 Trên máy chủ tự quản lý có Docker Engine, `RUNNER=docker` chạy mỗi lần thực thi trong một container mới, `--network none`, read-only. Các bước dưới đây áp dụng cho cách này.

@@ -42,6 +42,9 @@ WORKDIR /app
 COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
+# Submissions run in this container under their own uid. dist/exam holds the hidden tests and answers,
+# so only root (the service) may look inside /app.
+RUN chmod 700 /app
 # Submissions write only inside their own run directory, which is deleted afterwards. Files left in a
 # shared directory would outlive the run and fill the disk.
 RUN mkdir -p -m 0711 /var/codelens-runs && chmod 1755 /tmp /var/tmp

@@ -1,60 +1,57 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ExamSpec } from '../data/exams';
-import { EXAM_SESSION_KEY, loadSession } from '../engine/examGrading';
-import type { ExamSession } from '../engine/examGrading';
+import { EXAM_SESSION_KEY } from '../engine/examStore';
+import type { ExamSession } from '../engine/examStore';
 import { IN_SEB, enterFullscreen, fullscreenElement, inFullscreen } from '../engine/fullscreen';
 import { InsertGuard, TabLock, devtoolsLikelyOpen, hasExtendedScreen } from '../engine/proctoring';
 import type { ExamSessionApi } from './useExamSession';
 
 export type AddViolation = (reason: string, options?: { force?: boolean; patch?: Partial<ExamSession> }) => void;
 
-/** Giám sát phiên thi: toàn màn hình, một tab, rời cửa sổ, phím tắt, chèn code, Safe Exam Browser. */
-export function useProctoring({ session, exam, running, owner, setLock, setSession, submit, sessionRef, submittingRef, clockRef }: ExamSessionApi) {
+/** Nhắc và tính thêm vi phạm sau mỗi khoảng này khi thí sinh vẫn ở ngoài phòng thi. */
+const AWAY_REPEAT_MS = 15_000;
+
+/** Giám sát ở trình duyệt: toàn màn hình, một tab, rời cửa sổ, phím tắt, chèn code. Mỗi vi phạm được báo ngay cho máy chủ. */
+export function useProctoring({ session, exam, running, owner, setLock, submit, report, warning, setWarning, sessionRef, submittingRef }: ExamSessionApi) {
   const proctored = !!exam?.proctored;
-  const watching = running && proctored && owner;
-  const [needFullscreen, setNeedFullscreen] = useState(() => {
-    const s = loadSession();
-    return !IN_SEB && !!s && !s.submittedAt && s.spec.proctored;
-  });
-  const [warning, setWarning] = useState<string | null>(null);
+  const watching = running && proctored && owner && !session?.submitting;
+  const [needFullscreen, setNeedFullscreen] = useState(() => !IN_SEB && !!session && !session.submittedAt && session.exam.proctored);
+  /** Cửa sổ thi đang không được chọn: che đề và tính thêm vi phạm theo thời gian. */
+  const [away, setAway] = useState(false);
   const guardsRef = useRef(new Map<string, InsertGuard>());
   const lastViolationRef = useRef(0);
 
-  /** `force`: vi phạm độc lập (chỉnh giờ, sửa dữ liệu), không gộp với vi phạm vừa xảy ra. `patch`: thay đổi kèm theo. */
+  /** `force`: vi phạm độc lập (sửa dữ liệu), không gộp với vi phạm vừa xảy ra. `patch`: thay đổi kèm theo. */
   const addViolation: AddViolation = useCallback((reason: string, { force = false, patch = {} }: { force?: boolean; patch?: Partial<ExamSession> } = {}) => {
     const s = sessionRef.current;
-    if (!s || s.submittedAt || !s.spec.proctored || submittingRef.current) return;
+    if (!s || s.submittedAt || !s.exam.proctored || submittingRef.current) return;
     const t = Date.now();
     if (!force && t - lastViolationRef.current < 1500) return; // blur + visibilitychange cùng lúc chỉ tính 1 lần
     lastViolationRef.current = t;
-    const violations = [...s.violations, { at: clockRef.current?.now ?? t, reason }];
-    const next = { ...s, ...patch, violations };
-    sessionRef.current = next;
-    setSession(next);
-    const max = s.spec.maxViolations || 3;
-    if (violations.length >= max) {
-      setWarning(`Vi phạm ${violations.length}/${max}: ${reason}. Bài thi được nộp tự động.`);
-      void submit('violations');
+    const count = report(reason, patch), max = s.exam.maxViolations;
+    if (count >= max) {
+      setWarning(`Vi phạm ${count}/${max}: ${reason}. Bài thi được nộp tự động.`);
+      void submit();
     } else {
-      setWarning(`Cảnh báo vi phạm ${violations.length}/${max}: ${reason}. Đủ ${max} lần bài sẽ tự động nộp.`);
+      setWarning(`Cảnh báo vi phạm ${count}/${max}: ${reason}. Đủ ${max} lần bài sẽ tự động nộp.`);
     }
-  }, [submit, sessionRef, clockRef, submittingRef, setSession]);
+  }, [submit, report, setWarning, sessionRef, submittingRef]);
 
   // Tiếp tục phiên thi có giám sát sau khi tải lại trang: tính là rời trang thi.
   const resumedRef = useRef(false);
   useEffect(() => {
     if (resumedRef.current || !owner) return;
     resumedRef.current = true;
-    if (!session || session.submittedAt) return;
+    if (!session || session.submittedAt || session.submitting) return;
     if (session.tampered) {
       // Phiên thi bị sửa ngoài ứng dụng: thi có giám sát thì nộp ngay, luyện tập thì chỉ đánh dấu kết quả.
-      if (session.spec.proctored) {
+      if (session.exam.proctored) {
         setWarning('Dữ liệu bài thi đã bị chỉnh sửa ngoài ứng dụng. Bài thi được nộp ngay và kết quả không được xác nhận.');
-        void submit('tampered');
+        void submit();
       }
       return;
     }
-    if (session.spec.proctored && !inFullscreen()) addViolation('Tải lại hoặc rời trang thi');
+    if (session.exam.proctored && !inFullscreen()) addViolation('Tải lại hoặc rời trang thi');
   }, [owner]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const addViolationRef = useRef(addViolation);
@@ -73,14 +70,18 @@ export function useProctoring({ session, exam, running, owner, setLock, setSessi
   // Giám sát (chỉ khi thi có giám sát): thoát toàn màn hình, chuyển tab, rời cửa sổ, phím tắt, dán, chuột phải.
   useEffect(() => {
     if (!watching) return;
+    // Lúc chờ máy chủ gửi đề, thí sinh có thể đã thoát toàn màn hình.
+    if (!inFullscreen()) setNeedFullscreen(true);
     const onFs = () => {
       if (!inFullscreen() && !submittingRef.current) {
         setNeedFullscreen(true);
         addViolation('Thoát chế độ toàn màn hình');
       }
     };
-    const onVisibility = () => { if (document.hidden) addViolation('Chuyển tab hoặc thu nhỏ cửa sổ'); };
-    const onBlur = () => addViolation('Rời khỏi cửa sổ làm bài');
+    const onVisibility = () => { if (document.hidden) { setAway(true); addViolation('Chuyển tab hoặc thu nhỏ cửa sổ'); } };
+    const onBlur = () => { setAway(true); addViolation('Rời khỏi cửa sổ làm bài'); };
+    const onFocus = () => setAway(false);
+    const onPrint = () => addViolation('In hoặc xuất trang thi ra tệp');
     const onKey = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
       const mod = e.ctrlKey || e.metaKey;
@@ -97,14 +98,14 @@ export function useProctoring({ session, exam, running, owner, setLock, setSessi
     let leaveTimer: number | undefined;
     const onLeave = () => { window.clearTimeout(leaveTimer); leaveTimer = window.setTimeout(() => addViolation('Con trỏ chuột rời khỏi màn hình thi quá 3 giây'), 3000); };
     const onEnter = () => window.clearTimeout(leaveTimer);
-    // DevTools gắn vào cửa sổ và màn hình phụ: kiểm tra định kỳ, mỗi lần xuất hiện tính một vi phạm.
+    // DevTools hoặc thanh bên (trợ lý AI, tiện ích) gắn vào cửa sổ, và màn hình phụ: mỗi lần xuất hiện tính một vi phạm.
     const baseRatio = window.devicePixelRatio || 1;
     let devtoolsHits = 0, devtoolsFlagged = false, screenFlagged = hasExtendedScreen(window.screen);
     const probe = window.setInterval(() => {
       const open = !IN_SEB && !!fullscreenElement() && devtoolsLikelyOpen(window, baseRatio);   // SEB không có DevTools
       devtoolsHits = open ? devtoolsHits + 1 : 0;
       if (!open) devtoolsFlagged = false;
-      if (devtoolsHits >= 2 && !devtoolsFlagged) { devtoolsFlagged = true; addViolation('Mở công cụ nhà phát triển (DevTools)'); }
+      if (devtoolsHits >= 2 && !devtoolsFlagged) { devtoolsFlagged = true; addViolation('Mở DevTools hoặc thanh bên của trình duyệt'); }
       const extended = hasExtendedScreen(window.screen);
       if (extended && !screenFlagged) addViolation('Kết nối thêm màn hình phụ');
       screenFlagged = extended;
@@ -123,6 +124,8 @@ export function useProctoring({ session, exam, running, owner, setLock, setSessi
     document.addEventListener('webkitfullscreenchange', onFs);
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('blur', onBlur);
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('beforeprint', onPrint);
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('keyup', onKeyUp, true);
     window.addEventListener('paste', block, true);
@@ -139,7 +142,10 @@ export function useProctoring({ session, exam, running, owner, setLock, setSessi
       document.removeEventListener('fullscreenchange', onFs);
       document.removeEventListener('webkitfullscreenchange', onFs);
       document.removeEventListener('visibilitychange', onVisibility);
+      setAway(false);
       window.removeEventListener('blur', onBlur);
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('beforeprint', onPrint);
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('keyup', onKeyUp, true);
       window.removeEventListener('paste', block, true);
@@ -157,18 +163,19 @@ export function useProctoring({ session, exam, running, owner, setLock, setSessi
     };
   }, [watching, addViolation, submittingRef]);
 
-  // Ở ngoài toàn màn hình: cứ mỗi 15 giây chưa quay lại thì thêm một vi phạm.
+  // Vẫn ở ngoài phòng thi: rời một lần rồi ở luôn bên ngoài không rẻ hơn rời nhiều lần.
+  const outside = needFullscreen || away;
   useEffect(() => {
-    if (!watching || !needFullscreen) return;
-    const id = window.setInterval(() => addViolation('Chưa quay lại toàn màn hình sau 15 giây'), 15_000);
+    if (!watching || !outside) return;
+    const id = window.setInterval(() => addViolation('Chưa quay lại phòng thi sau 15 giây'), AWAY_REPEAT_MS);
     return () => window.clearInterval(id);
-  }, [watching, needFullscreen, addViolation]);
+  }, [watching, outside, addViolation]);
 
   useEffect(() => {
     if (!warning) return;
     const id = window.setTimeout(() => setWarning(null), 6000);
     return () => window.clearTimeout(id);
-  }, [warning]);
+  }, [warning, setWarning]);
 
   /** Trả về lý do chưa thể bắt đầu, hoặc null khi đã sẵn sàng. */
   const prepare = async (spec: ExamSpec): Promise<string | null> => {
@@ -189,7 +196,6 @@ export function useProctoring({ session, exam, running, owner, setLock, setSessi
   };
 
   const reset = () => { guardsRef.current.clear(); setWarning(null); setNeedFullscreen(false); };
-  const clearWarning = () => setWarning(null);
 
   /** Code mới của một bài: null nếu hợp lệ, hoặc code trước lần chèn nếu là một khối dán vào. */
   const checkInsert = (problemId: string, before: string, code: string): { inserted: number; kept: string } | null => {
@@ -203,9 +209,9 @@ export function useProctoring({ session, exam, running, owner, setLock, setSessi
   const acceptCode = (problemId: string, code: string) => { guardsRef.current.set(problemId, new InsertGuard(code)); };
 
   return {
-    proctored, warning, clearWarning, addViolation, prepare, backToFullscreen, reset, checkInsert, acceptCode,
+    proctored, addViolation, prepare, backToFullscreen, reset, checkInsert, acceptCode,
     // Nộp xong thì không còn đòi quay lại toàn màn hình.
-    needFullscreen: needFullscreen && running,
+    needFullscreen: needFullscreen && watching, hidden: outside && watching,
   };
 }
 

@@ -2,7 +2,7 @@
 // và gắn độ khó. Các bài ở đây KHÔNG trùng với ngân hàng 104 bài tập (exercises.ts) hay bài mẫu (samples.ts).
 // Output là kết quả của lời giải tối ưu (solutions/<id>.cpp), đã đối chiếu với một lời giải độc lập;
 // exams.test.ts biên dịch lại từng lời giải bằng g++ và chạy với mọi test.
-import type { BankProblem } from './exams.ts';
+import type { BankProblem } from './exams.js';
 
 export const PROBLEM_BANK: BankProblem[] = [
   {

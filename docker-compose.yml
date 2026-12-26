@@ -15,6 +15,10 @@ services:
       RUN_TIMEOUT_MS: "15000"
       JUDGE_TIMEOUT_MS: "5000"
       JUDGE_TOTAL_TIMEOUT_MS: "60000"
+      EXAM_SECRET: "${EXAM_SECRET:-}"
+      EXAM_REVIEW: "${EXAM_REVIEW:-on}"
+      SEB_KEYS: "${SEB_KEYS:-}"
+      SEB_REQUIRED: "${SEB_REQUIRED:-false}"
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:10000/api/v1/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 15s

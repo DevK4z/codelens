@@ -1,8 +1,8 @@
 // Ngân hàng câu hỏi lý thuyết (trắc nghiệm 4 lựa chọn), soạn theo slide bài giảng và ngân hàng bài tập của từng chương.
 // L8/L9 bám slide Python (Bài 24–29); các chương khác dùng code C++ như phần bài tập của CodeLens.
 // Mọi câu có kết quả tính toán (trộn, phân hoạch, tìm kiếm, băm, quay lui, QHĐ, heap, đồ thị…) đã được kiểm tra bằng cách chạy code.
-// Vị trí đáp án đúng được rải đều A–D trong từng chương; lựa chọn đúng không được dài hẳn các lựa chọn khác (theory.test.ts kiểm tra).
-import type { Difficulty } from './exams.ts';
+// Vị trí đáp án đúng được rải đều A–D trong từng chương; lựa chọn đúng không được dài hẳn các lựa chọn khác (exam-bank.test.ts kiểm tra).
+import type { Difficulty } from './exams.js';
 
 export interface TheoryQuestion {
   id: string;
@@ -11,18 +11,12 @@ export interface TheoryQuestion {
   prompt: string;
   /** Đoạn code minh họa, nếu có. */
   code?: string;
-  /** Đúng 4 lựa chọn; thứ tự hiển thị được xáo theo từng phiên thi. */
+  /** Đúng 4 lựa chọn; máy chủ xáo thứ tự theo từng phiên thi. */
   options: string[];
   /** Chỉ số lựa chọn đúng trong `options`. */
   answer: number;
   explanation: string;
 }
-
-/**
- * Phiên bản thứ tự lựa chọn. Bản 1 (trước tháng 12/2026) luôn đặt đáp án đúng ở chỉ số 0; đề và lịch sử lưu từ bản đó
- * được đổi sang thứ tự hiện tại bằng LEGACY_OPTION_ORDER khi đọc lại.
- */
-export const THEORY_VERSION = 2;
 
 const MERGE_CODE = `def merge(A, B):
     i = j = 0
@@ -1649,59 +1643,6 @@ const MR3: TheoryQuestion[] = [
     explanation: 'Mỗi đỉnh lấy ra khỏi heap một lần và mỗi cạnh có thể đẩy thêm một phần tử vào heap; mỗi thao tác heap O(log n).',
   },
 ];
-
-/** Câu của bản 1: LEGACY_OPTION_ORDER[id][k] là chỉ số hiện tại của lựa chọn có chỉ số k ở bản 1. */
-export const LEGACY_OPTION_ORDER: Record<string, number[]> = {
-  'T8-01': [0, 1, 2, 3],
-  'T8-02': [3, 0, 1, 2],
-  'T8-03': [1, 0, 2, 3],
-  'T8-04': [2, 0, 1, 3],
-  'T8-05': [3, 0, 1, 2],
-  'T8-06': [0, 1, 2, 3],
-  'T8-07': [2, 0, 1, 3],
-  'T8-08': [1, 0, 2, 3],
-  'T8-09': [1, 0, 2, 3],
-  'T8-10': [2, 0, 1, 3],
-  'T8-11': [3, 0, 1, 2],
-  'T8-12': [0, 1, 2, 3],
-  'T8-13': [0, 1, 2, 3],
-  'T8-14': [2, 0, 1, 3],
-  'T8-15': [1, 0, 2, 3],
-  'T8-16': [3, 0, 1, 2],
-  'T8-17': [2, 0, 1, 3],
-  'T8-18': [0, 1, 2, 3],
-  'T8-19': [1, 0, 2, 3],
-  'T8-20': [3, 0, 1, 2],
-  'T8-21': [0, 1, 2, 3],
-  'T8-22': [3, 0, 1, 2],
-  'T8-23': [2, 0, 1, 3],
-  'T8-24': [1, 0, 2, 3],
-  'T9-01': [1, 0, 2, 3],
-  'T9-02': [3, 0, 1, 2],
-  'T9-03': [0, 1, 2, 3],
-  'T9-04': [2, 0, 1, 3],
-  'T9-05': [1, 0, 2, 3],
-  'T9-06': [0, 1, 2, 3],
-  'T9-07': [2, 0, 1, 3],
-  'T9-08': [3, 0, 1, 2],
-  'T9-09': [0, 1, 2, 3],
-  'T9-10': [1, 0, 2, 3],
-  'T9-11': [2, 0, 1, 3],
-  'T9-12': [3, 0, 1, 2],
-  'T9-13': [1, 0, 2, 3],
-  'T9-14': [3, 0, 1, 2],
-  'T9-15': [0, 1, 2, 3],
-  'T9-16': [2, 0, 1, 3],
-  'T9-17': [3, 0, 1, 2],
-  'T9-18': [2, 0, 1, 3],
-  'T9-19': [1, 0, 2, 3],
-  'T9-20': [0, 1, 2, 3],
-  'T9-21': [2, 0, 1, 3],
-  'T9-22': [1, 0, 2, 3],
-  'T9-23': [0, 1, 2, 3],
-  'T9-24': [3, 0, 1, 2],
-  'T9-25': [1, 0, 2, 3],
-};
 
 export const THEORY_BANK: TheoryQuestion[] = [...L1, ...L2, ...L31, ...L32, ...L4, ...L5, ...L6, ...L7, ...L8, ...L9, ...MR1, ...MR2, ...MR3];
 
