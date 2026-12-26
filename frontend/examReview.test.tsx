@@ -1,97 +1,91 @@
-import { JSDOM } from 'jsdom';
-import { test, mock } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { fakeServer, installDom, loadPage } from './examTestKit.tsx';
 
-const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost:5173' });
-for (const key of ['window', 'document', 'HTMLElement', 'localStorage', 'MutationObserver'])
-  Object.defineProperty(globalThis, key, { value: (dom.window as any)[key], configurable: true });
-Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator, configurable: true });
-(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+const dom = installDom();
+const server = fakeServer();
+const { screen, fireEvent, cleanup, waitFor, within, open, seed, editor, ready, text, handIn, loadSession, saveSession, loadHistory, EXAM_HISTORY_KEY } = await loadPage();
+const { PRESET_SPECS, generateExamSpec } = await import('./src/data/exams.ts');
+after(() => { cleanup(); dom.window.close(); });
 
-const React = await import('react');
-const { render, screen, fireEvent, cleanup, waitFor, within } = await import('@testing-library/react');
-mock.module('./src/components/CodeEditor.tsx', {
-  namedExports: { CodeEditor: (props: any) => React.createElement('textarea', { 'aria-label': 'Test code editor', value: props.code, onChange: () => {} }) },
-});
-// import.meta.glob only exists under Vite; the real loader is covered by exams.test.ts compiling every file.
-let loads = 0;
-mock.module('./src/data/examSolutionLoader.ts', {
-  namedExports: { getSolution: (id: string) => { loads++; return { idea: `Ý tưởng cho ${id}`, time: 'O(n)', space: 'O(1)', code: `// LOI GIAI ${id}\nint main() {}`, python: `# LOI GIAI PY ${id}\nprint(1)` }; } },
-});
-const { ExamMode } = await import('./src/components/ExamMode.tsx');
-const { PRESET_SPECS, resolveExam } = await import('./src/data/exams.ts');
-const { EXAM_HISTORY_KEY, createSession, historyEntry, saveSession, scoreProblem } = await import('./src/engine/examGrading.ts');
-
-const spec = { ...PRESET_SPECS[0], proctored: false };
-const exam = resolveExam(spec)!;
-const [p1, p2] = exam.problems;
-const mine = '// CODE CUA TOI\nint main() { return 0; }';
-
-function submitted() {
-  const s = createSession(spec, 0);
-  s.codes[p1.id] = mine;
-  const verdicts = p1.tests.map((_, i) => (i === 0 ? 'AC' : 'WA') as const);
-  s.results[p1.id] = { code: mine, verdicts: [...verdicts], score: scoreProblem(p1, [...verdicts]) };
-  s.results[p2.id] = { code: p2.starterCode, verdicts: p2.tests.map(() => 'WA' as const), score: 0, message: 'Chưa làm bài.' };
-  return { ...s, submittedAt: 60_000, submitReason: 'manual' as const };
-}
-
-test('after submitting, each problem shows my code next to the optimal solution', async () => {
-  cleanup(); localStorage.clear();
-  saveSession(submitted());
-  render(React.createElement(ExamMode, { theme: 'dark', onExit: () => {} }));
-  const first = await waitFor(() => screen.getByRole('article', { name: 'Xem lại bài 1' }));
+test('after submitting, each problem shows my code next to the optimal solution, and the result is signed', async () => {
+  const session = seed(server, PRESET_SPECS[0], 'Kiều An');
+  saveSession({ ...session, codes: { ...session.codes, p1: '// CODE CUA TOI\nint main() { return 0; }' } });
+  open();
+  await ready();
+  assert.doesNotMatch(text(), /Lời giải tối ưu|Ý tưởng/);
+  await handIn();
+  const first = screen.getByRole('article', { name: 'Xem lại bài 1' });
   assert.match(within(first).getByLabelText('Code của bạn cho bài 1').textContent ?? '', /CODE CUA TOI/);
-  await waitFor(() => assert.match(within(first).getByLabelText('Lời giải tối ưu (C++) cho bài 1').textContent ?? '', new RegExp(`LOI GIAI ${p1.id}`)));
-  assert.match(first.textContent ?? '', new RegExp(`Ý tưởng cho ${p1.id}`));
-  assert.match(first.textContent ?? '', /Thời gian:\s*O\(n\)/);
-  assert.match(first.textContent ?? '', new RegExp(`1/${p1.tests.length} test đúng`));
-  const second = screen.getByRole('article', { name: 'Xem lại bài 2' });
-  assert.match(second.textContent ?? '', /Bạn chưa viết bài này/);
-  assert.match(second.textContent ?? '', new RegExp(`LOI GIAI ${p2.id}`));
+  assert.match(within(first).getByLabelText('Lời giải tối ưu (C++) cho bài 1').textContent ?? '', /int main/);
+  assert.match(first.textContent ?? '', /1\/\d+ test đúng/);
+  assert.match(first.textContent ?? '', /Test ví dụ 1: Đúng.*Test ẩn \d+: Sai kết quả/);
+  assert.match(screen.getByRole('article', { name: 'Xem lại bài 2' }).textContent ?? '', /Bạn chưa viết bài này/);
+  assert.equal(server.bodies('/grade').length, 1, 'problems left empty are not run');
+
+  // The certificate can be checked by someone else, on another page.
+  const certificate = (screen.getByLabelText('Mã xác nhận') as HTMLTextAreaElement).value;
+  assert.equal(loadHistory()[0].certificate, certificate);
+  cleanup(); localStorage.clear();
+  open();
+  fireEvent.change(await waitFor(() => screen.getByLabelText('Mã xác nhận cần kiểm tra')), { target: { value: certificate } });
+  fireEvent.click(screen.getByRole('button', { name: 'Kiểm tra mã' }));
+  const facts = await waitFor(() => screen.getByRole('status'));
+  assert.match(facts.textContent ?? '', /Mã thật.*Kiều An.*Đề A.*Vi phạm0\/3/);
+  fireEvent.change(screen.getByLabelText('Mã xác nhận cần kiểm tra'), { target: { value: certificate.replace('CLX1.e', 'CLX1.f') } });
+  fireEvent.click(screen.getByRole('button', { name: 'Kiểm tra mã' }));
+  await waitFor(() => assert.match(screen.getByRole('alert').textContent ?? '', /không hợp lệ/));
 });
 
-test('history entries open a review with the saved code and the optimal solutions', async () => {
-  cleanup(); localStorage.clear();
-  const s = submitted();
-  const entry = historyEntry(exam, s, 10);
-  const legacy = { ...historyEntry(exam, { ...s, startedAt: 5 }, 10), codes: undefined, verdicts: undefined, at: 1 };
-  localStorage.setItem(EXAM_HISTORY_KEY, JSON.stringify([entry, legacy]));
-  render(React.createElement(ExamMode, { theme: 'dark', onExit: () => {} }));
+test('a grading failure keeps the submission and can be retried', async () => {
+  let fail = true;
+  const { ApiError } = await import('../backend/src/problem.ts');
+  const flaky = fakeServer({ judge: async ({ tests }) => { if (fail) throw new ApiError(500, 'internal', 'Lỗi máy chấm.'); return { verdicts: tests.map(() => 'AC' as const) }; } });
+  const session = seed(flaky, generateExamSpec({ chapters: ['L5'], problemCount: 1, proctored: false, seed: 1 }));
+  saveSession({ ...session, codes: { p1: '// lời giải' } });
+  open();
+  await ready();
+  fireEvent.click(screen.getByRole('button', { name: /Nộp bài/ }));
+  fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Nộp bài' }));
+  await waitFor(() => assert.match(text(), /chưa chấm xong: Lỗi máy chấm/), { timeout: 5000 });
+  fail = false;
+  fireEvent.click(screen.getByRole('button', { name: 'Chấm lại' }));
+  await waitFor(() => assert.equal(loadSession()?.result?.score, 10), { timeout: 5000 });
+  assert.equal(loadSession()?.result?.certificate, undefined, 'practice gets no certificate');
+  fakeServer();
+});
 
+test('history entries open a review; attempts from the old version still show score and code', async () => {
+  cleanup();
+  const s = fakeServer();
+  seed(s, generateExamSpec({ chapters: ['L5'], problemCount: 1, questionCount: 1, proctored: false, seed: 1 }));
+  open();
+  await waitFor(() => screen.getByRole('radiogroup', { name: 'Câu 1' }), { timeout: 3000 });
+  await handIn();
+  const [entry] = loadHistory();
+  const legacy = { ...entry, id: 'custom-1@5', at: 1, review: undefined, codes: { [entry.spec.problemIds[0]]: '// CODE CU' } };
+  cleanup(); localStorage.clear();
+  localStorage.setItem(EXAM_HISTORY_KEY, JSON.stringify([entry, legacy]));
+  open();
   const buttons = await waitFor(() => screen.getAllByRole('button', { name: /Xem lại/ }));
-  assert.equal(buttons.length, 2);
   fireEvent.click(buttons[0]);
   const card = await waitFor(() => screen.getByRole('article', { name: 'Xem lại bài 1' }));
-  assert.match(card.textContent ?? '', /CODE CUA TOI/);
-  await waitFor(() => assert.match(card.textContent ?? '', new RegExp(`LOI GIAI ${p1.id}`)));
-  assert.equal(buttons[0].getAttribute('aria-expanded'), 'true');
-
-  // An attempt saved before this feature still shows the optimal solutions.
+  assert.match(card.textContent ?? '', /Lời giải tối ưu/);
+  assert.ok(screen.getByRole('region', { name: 'Xem lại lý thuyết' }));
   fireEvent.click(buttons[0]);
   fireEvent.click(buttons[1]);
   const old = await waitFor(() => screen.getByRole('article', { name: 'Xem lại bài 1' }));
-  assert.match(old.textContent ?? '', /được lưu trước khi có tính năng xem lại/);
-  await waitFor(() => assert.match(old.textContent ?? '', new RegExp(`LOI GIAI ${p1.id}`)));
+  assert.match(old.textContent ?? '', /CODE CU/);
+  assert.match(old.textContent ?? '', /Lời giải nằm ở máy chủ/);
 });
 
-test('solutions are not loaded while an exam is in progress', async () => {
+test('the lobby lists the extended chapters and generates practice for the chosen difficulty', async () => {
   cleanup(); localStorage.clear();
-  loads = 0;
-  saveSession(createSession(spec));
-  render(React.createElement(ExamMode, { theme: 'dark', onExit: () => {} }));
-  await waitFor(() => screen.getByLabelText('Test code editor'), { timeout: 3000 });
-  await new Promise(r => setTimeout(r, 100));
-  assert.equal(loads, 0);
-  assert.equal(document.body.textContent?.includes('LOI GIAI'), false);
-});
-
-test('the lobby lists the extended chapters and generates exams for the chosen difficulty', async () => {
-  cleanup(); localStorage.clear();
-  render(React.createElement(ExamMode, { theme: 'dark', onExit: () => {} }));
+  open();
   const builder = await waitFor(() => screen.getByRole('region', { name: 'Tạo đề theo chương' }));
   for (const id of ['MR1', 'MR2', 'MR3']) assert.ok(within(builder).getByText(id), `${id} có trong danh sách chương`);
   assert.ok(within(builder).getByText('Mở rộng (ngoài bài giảng)'));
+  fireEvent.click(within(builder).getByRole('radio', { name: /Luyện tập/ }));
 
   const chip = (label: string) => within(builder).getByRole('button', { name: new RegExp(`^${label} \\(`) });
   fireEvent.click(chip('Dễ'));
@@ -100,7 +94,7 @@ test('the lobby lists the extended chapters and generates exams for the chosen d
   assert.equal(chip('Dễ').getAttribute('aria-pressed'), 'false');
   fireEvent.click(within(builder).getByRole('button', { name: /Tạo đề/ }));
   const draft = within(builder).getByLabelText('Đề vừa tạo');
-  const items = [...draft.querySelectorAll('ol > li')];   // danh sách bài (không tính nội quy phòng thi)
+  const items = [...draft.querySelectorAll('ol > li')];
   assert.equal(items.length, 3);
   for (const li of items) assert.ok(li.textContent?.includes('Khó'), li.textContent ?? '');
   assert.ok(draft.textContent?.includes('· Khó'), 'tên đề ghi độ khó');
@@ -110,16 +104,22 @@ test('the lobby lists the extended chapters and generates exams for the chosen d
   assert.equal((within(builder).getByRole('button', { name: /Tạo đề/ }) as HTMLButtonElement).disabled, true);
 });
 
-test('a Python submission opens the Python optimal solution, and C++ is one click away', async () => {
-  cleanup(); localStorage.clear();
-  saveSession({ ...submitted(), langs: { [p1.id]: 'python' as const } });
-  render(React.createElement(ExamMode, { theme: 'dark', onExit: () => {} }));
-  const first = await waitFor(() => screen.getByRole('article', { name: 'Xem lại bài 1' }));
-  const solution = await waitFor(() => within(first).getByLabelText('Lời giải tối ưu (Python) cho bài 1'));
-  assert.ok(solution.textContent?.includes(`# LOI GIAI PY ${p1.id}`));
+test('a Python submission opens the Python solution, and doing a finished exam again is practice', async () => {
+  const s = fakeServer();
+  const session = seed(s, generateExamSpec({ chapters: ['L5'], problemCount: 1, proctored: true, seed: 1 }));
+  saveSession({ ...session, codes: { p1: 'print(1)' }, langs: { p1: 'python' } });
+  open();
+  await ready();
+  await handIn();
+  const first = screen.getByRole('article', { name: 'Xem lại bài 1' });
+  assert.ok(within(first).getByLabelText('Lời giải tối ưu (Python) cho bài 1'));
   fireEvent.click(within(first).getByRole('button', { name: 'C++' }));
-  assert.ok(within(first).getByLabelText('Lời giải tối ưu (C++) cho bài 1').textContent?.includes(`// LOI GIAI ${p1.id}`));
-  // Bài làm bằng C++ mở sẵn lời giải C++.
-  const second = screen.getByRole('article', { name: 'Xem lại bài 2' });
-  assert.ok(within(second).getByLabelText('Lời giải tối ưu (C++) cho bài 2'));
+  assert.ok(within(first).getByLabelText('Lời giải tối ưu (C++) cho bài 1'));
+
+  const { bankId, title } = loadSession()!.result!.problems[0];
+  fireEvent.click(screen.getByRole('button', { name: /Làm lại đề này/ }));
+  await waitFor(() => assert.ok(screen.getByRole('dialog', { name: /Đang thi: Luyện tập — làm lại/ })), { timeout: 5000 });
+  assert.deepEqual(s.bodies('').at(-1).problemIds, [bankId]);
+  assert.match(text(), new RegExp(title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  assert.ok(editor());
 });

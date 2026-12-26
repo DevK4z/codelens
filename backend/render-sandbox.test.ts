@@ -45,13 +45,14 @@ int main(){
   printf("env=%d ", getenv("RUNNER") || getenv("NODE_ENV") || getenv("CORS_ORIGINS"));
   printf("service_env=%d ", open("/proc/1/environ", O_RDONLY) >= 0);
   printf("write_app=%d ", open("/app/pwned", O_CREAT | O_WRONLY, 0644) >= 0);
+  printf("exam_bank=%d ", open("/app/dist/exam/problemBank.js", O_RDONLY) >= 0);
   printf("write_tmp=%d ", open("/tmp/pwned", O_CREAT | O_WRONLY, 0644) >= 0 || open("/var/tmp/pwned", O_CREAT | O_WRONLY, 0644) >= 0);
   printf("write_shm=%d ", open("/dev/shm/pwned", O_CREAT | O_WRONLY, 0644) >= 0);
   printf("write_own=%d ", open("mine.txt", O_CREAT | O_WRONLY, 0644) >= 0);
   printf("list_runs=%d", open("/var/codelens-runs", O_RDONLY | O_DIRECTORY) >= 0);
 }`);
   assert.equal(probe.status, 'succeeded', probe.error ?? '');
-  assert.equal(probe.stdout, 'uid=1 inet=0 inet6=0 unix=1 env=0 service_env=0 write_app=0 write_tmp=0 write_shm=0 write_own=1 list_runs=0');
+  assert.equal(probe.stdout, 'uid=1 inet=0 inet6=0 unix=1 env=0 service_env=0 write_app=0 exam_bank=0 write_tmp=0 write_shm=0 write_own=1 list_runs=0');
 });
 
 test('every judged language still compiles and runs without a writable /tmp', { skip }, async () => {

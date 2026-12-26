@@ -139,9 +139,9 @@ test('judgeCode waits for Retry-After on 429 and tries again', async () => {
   assert.match(notes[0], /^7:.*giới hạn/);
 });
 
-test('judgeCode gives up after maxAttempts with a message that the work is saved', async () => {
+test('judgeCode gives up after maxAttempts and passes on the reason', async () => {
   script([limited, limited]);
-  await assert.rejects(judgeCode('x', twoTests, { maxAttempts: 2, wait: async () => {} }), /Thử lại sau 7 giây\..*Chấm lại/);
+  await assert.rejects(judgeCode('x', twoTests, { maxAttempts: 2, wait: async () => {} }), /Thử lại sau 7 giây\..*Hãy thử lại/);
 });
 
 test('judgeCode does not retry problems that cannot improve', async () => {

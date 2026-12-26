@@ -1,5 +1,5 @@
-// Ghi chú cho lời giải tối ưu của từng bài thi. Mã nguồn nằm trong solutions/<id>.cpp và chỉ được
-// tải khi xem lại bài (sau khi nộp hoặc trong lịch sử), không có trong trang lúc đang thi.
+// Ghi chú cho lời giải tối ưu của từng bài thi. Mã nguồn nằm trong solutions/<id>.cpp; cả hai chỉ rời máy chủ
+// sau khi phiên thi đã nộp (xem ExamService.result).
 // exams.test.ts biên dịch từng file .cpp và chạy với mọi test của bài.
 
 export interface SolutionNote {

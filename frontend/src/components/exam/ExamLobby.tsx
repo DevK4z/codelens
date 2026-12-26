@@ -6,12 +6,13 @@ import { DifficultyBadge } from '../DifficultyBadge';
 import { ExamReview } from '../ExamReview';
 import {
   DIFFICULTIES, EXAM_CHAPTERS, EXTRA_CHAPTER_IDS, LECTURE_CHAPTER_IDS, PRESET_EXAMS, PRESET_SPECS, availableProblems, availableQuestions,
-  chapterTitle, generateExamSpec, isDifficulty, resolveExam, suggestDuration,
+  chapterTitle, generateExamSpec, isDifficulty, outlineExam, retakeSpec, suggestDuration,
 } from '../../data/exams';
 import type { Difficulty, ExamSpec } from '../../data/exams';
-import { formatClock, formatPoints, scoreProblem } from '../../engine/examGrading';
-import type { ExamHistoryEntry } from '../../engine/examGrading';
+import { formatClock, formatPoints, legacyReview } from '../../engine/examStore';
+import type { ExamHistoryEntry } from '../../engine/examStore';
 import { IN_SEB } from '../../engine/fullscreen';
+import { CertificateCard, CertificateCheck } from './Certificate';
 import { ChapterBars, ProctorRules, SebNotice, TheoryReview } from './ExamParts';
 
 interface BuilderPrefs {
@@ -22,13 +23,14 @@ interface BuilderPrefs {
   proctored: boolean;
   durationMinutes: number | null; // null: dùng thời gian gợi ý
   maxViolations: number;
+  candidate: string;
 }
 
 const PREFS_KEY = 'codelens.exam-builder.v2';
 const VIOLATION_CHOICES = [1, 2, 3, 5];
 const ALL_DIFFICULTIES = DIFFICULTIES.map(d => d.id);
 const DEFAULT_PREFS: BuilderPrefs = {
-  chapters: EXAM_CHAPTERS.map(c => c.id), difficulties: ALL_DIFFICULTIES, problemCount: 3, questionCount: 10, proctored: true, durationMinutes: null, maxViolations: 3,
+  chapters: EXAM_CHAPTERS.map(c => c.id), difficulties: ALL_DIFFICULTIES, problemCount: 3, questionCount: 10, proctored: true, durationMinutes: null, maxViolations: 3, candidate: '',
 };
 
 function loadPrefs(): BuilderPrefs {
@@ -44,6 +46,7 @@ function loadPrefs(): BuilderPrefs {
       proctored: typeof p.proctored === 'boolean' ? p.proctored : DEFAULT_PREFS.proctored,
       durationMinutes: typeof p.durationMinutes === 'number' ? p.durationMinutes : null,
       maxViolations: typeof p.maxViolations === 'number' && VIOLATION_CHOICES.includes(p.maxViolations) ? p.maxViolations : DEFAULT_PREFS.maxViolations,
+      candidate: typeof p.candidate === 'string' ? p.candidate : '',
     };
   } catch { return DEFAULT_PREFS; }
 }
@@ -72,18 +75,17 @@ const clampInt = (v: string, min: number, max: number) => {
 };
 
 export function ExamLobby({ initialDraft, onStart, onExit, startError, history, onClearHistory }: {
-  initialDraft: ExamSpec | null; onStart: (spec: ExamSpec) => void; onExit: () => void; startError: string | null;
+  initialDraft: ExamSpec | null; onStart: (spec: ExamSpec, candidate: string) => void; onExit: () => void; startError: string | null;
   history: ExamHistoryEntry[]; onClearHistory: () => void;
 }) {
   const [prefs, setPrefs] = useState<BuilderPrefs>(() => loadPrefs());
   const [reviewId, setReviewId] = useState<string | null>(null);
   const [draft, setDraft] = useState<ExamSpec | null>(initialDraft);
-  const draftExam = useMemo(() => (draft ? resolveExam(draft) : null), [draft]);
+  const draftExam = useMemo(() => (draft ? outlineExam(draft) : null), [draft]);
 
-  const change = (patch: Partial<BuilderPrefs>) => {
-    setPrefs(prev => { const next = { ...prev, ...patch }; savePrefs(next); return next; });
-    setDraft(null);
-  };
+  const save = (patch: Partial<BuilderPrefs>) => setPrefs(prev => { const next = { ...prev, ...patch }; savePrefs(next); return next; });
+  const change = (patch: Partial<BuilderPrefs>) => { save(patch); setDraft(null); };
+  const begin = (spec: ExamSpec) => onStart(spec, prefs.candidate.trim());
 
   const levels = prefs.difficulties;
   const avail = levels.length ? availableProblems(prefs.chapters, levels) : 0;
@@ -139,7 +141,14 @@ export function ExamLobby({ initialDraft, onStart, onExit, startError, history, 
 
       {IN_SEB && <SebNotice />}
 
-      {startError && <p role="alert" className="p-3 rounded bg-red-500/15 text-red-500 text-sm">{startError}</p>}
+      {/* Nút Bắt đầu nằm xa phía dưới: cuộn tới lý do chưa bắt đầu được. */}
+      {startError && <p role="alert" ref={el => el?.scrollIntoView?.({ block: 'center' })} className="p-3 rounded bg-red-500/15 text-red-500 text-sm">{startError}</p>}
+
+      <label className="flex flex-col gap-1 text-sm">
+        <span className="font-medium">Họ tên hoặc mã số thí sinh <span className="font-normal text-[var(--text-secondary)]">(không bắt buộc; in mờ trên màn hình thi và ghi trong mã xác nhận)</span></span>
+        <input type="text" value={prefs.candidate} maxLength={60} onChange={e => save({ candidate: e.target.value })} autoComplete="off"
+          className="max-w-md px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--bg-primary)]" />
+      </label>
 
       {/* ---- Tạo đề theo chương ---- */}
       <section className={card} aria-label="Tạo đề theo chương">
@@ -219,7 +228,7 @@ export function ExamLobby({ initialDraft, onStart, onExit, startError, history, 
 
         <div className="flex flex-col sm:flex-row gap-2 text-sm" role="radiogroup" aria-label="Chế độ">
           {[
-            { v: true, title: 'Thi có giám sát', desc: 'Toàn màn hình, tính vi phạm, cấm dán code.', icon: <ShieldAlert size={16} /> },
+            { v: true, title: 'Thi có giám sát', desc: 'Máy chủ bốc đề, giữ đồng hồ và chấm. Toàn màn hình, tính vi phạm, cấm dán code, có mã xác nhận kết quả.', icon: <ShieldAlert size={16} /> },
             { v: false, title: 'Luyện tập', desc: 'Không giám sát, không tính vi phạm — vẫn có giờ và chấm test ẩn khi nộp.', icon: <BookOpen size={16} /> },
           ].map(m => (
             <label key={m.title} className={`flex-1 flex items-start gap-2 p-3 rounded border cursor-pointer ${prefs.proctored === m.v ? 'border-[var(--accent)] bg-[var(--accent)]/10' : 'border-[var(--border)]'}`}>
@@ -243,7 +252,7 @@ export function ExamLobby({ initialDraft, onStart, onExit, startError, history, 
         <div className="flex flex-wrap items-center gap-3">
           <button onClick={generate} disabled={!canGenerate}
             className="flex items-center gap-2 px-4 py-2 rounded bg-[var(--accent)] text-white font-medium hover:opacity-90 disabled:opacity-40">
-            <Dices size={16} /> {draft ? 'Đổi đề khác' : 'Tạo đề'}
+            <Dices size={16} /> {draft && !draft.proctored ? 'Đổi đề khác' : 'Tạo đề'}
           </button>
           {!canGenerate && (
             <span className="text-xs text-[var(--text-secondary)]">
@@ -264,15 +273,21 @@ export function ExamLobby({ initialDraft, onStart, onExit, startError, history, 
                 {draftExam.problems.length > 0 && <span>{draftExam.problems.length} bài · mỗi bài {formatPoints(draftExam.problems[0].points)} điểm</span>}
               </span>
             </div>
-            {draftExam.questions.length > 0 && (
-              <p>Lý thuyết: {[...new Set(draftExam.questions.map(q => q.chapter))].map(ch =>
-                `${draftExam.questions.filter(q => q.chapter === ch).length} câu ${ch} (${chapterTitle(ch)})`).join(', ')} — trắc nghiệm 4 lựa chọn.</p>
+            {draftExam.proctored ? (
+              <p>Phạm vi: {(draft.source?.chapters ?? draftExam.chapters).map(ch => `${ch} (${chapterTitle(ch)})`).join(', ')}. Máy chủ bốc câu ngẫu nhiên khi bạn bấm Bắt đầu, nên trang này không biết trước đề.</p>
+            ) : (
+              <>
+                {draftExam.questions.length > 0 && (
+                <p>Lý thuyết: {[...new Set(draftExam.questions.map(q => q.chapter))].map(ch =>
+                  `${draftExam.questions.filter(q => q.chapter === ch).length} câu ${ch} (${chapterTitle(ch)})`).join(', ')} — trắc nghiệm 4 lựa chọn.</p>
+              )}
+              <ol className="list-decimal pl-5 flex flex-col gap-0.5">
+                {draftExam.problems.map(p => (
+                  <li key={p.id}>{p.title} <DifficultyBadge level={p.difficulty} /> <span className="text-xs text-[var(--text-secondary)]">— {p.chapter} {chapterTitle(p.chapter)}</span></li>
+                ))}
+              </ol>
+              </>
             )}
-            <ol className="list-decimal pl-5 flex flex-col gap-0.5">
-              {draftExam.problems.map(p => (
-                <li key={p.id}>{p.title} <DifficultyBadge level={p.difficulty} /> <span className="text-xs text-[var(--text-secondary)]">— {p.chapter} {chapterTitle(p.chapter)}</span></li>
-              ))}
-            </ol>
             {count < prefs.problemCount && (
               <p className="text-xs text-orange-500">Các chương và độ khó đã chọn chỉ có {avail} bài nên đề được rút gọn.</p>
             )}
@@ -280,7 +295,7 @@ export function ExamLobby({ initialDraft, onStart, onExit, startError, history, 
               <p className="text-xs text-orange-500">Các chương và độ khó đã chọn chỉ có {availQ} câu lý thuyết.</p>
             )}
             {draftExam.proctored && <ProctorRules maxViolations={draftExam.maxViolations} />}
-            <button onClick={() => onStart(draft)} className="self-start flex items-center gap-2 px-4 py-2 rounded bg-green-600 text-white font-medium hover:bg-green-700">
+            <button onClick={() => begin(draft)} className="self-start flex items-center gap-2 px-4 py-2 rounded bg-green-600 text-white font-medium hover:bg-green-700">
               {draftExam.proctored ? <><Maximize size={16} /> Bắt đầu{IN_SEB ? '' : ' (toàn màn hình)'}</> : <><Play size={16} /> Bắt đầu luyện tập</>}
             </button>
           </div>
@@ -300,7 +315,7 @@ export function ExamLobby({ initialDraft, onStart, onExit, startError, history, 
                 <span>{ex.problems.length} bài</span>
                 <span>Chương {ex.chapters.join(', ')}</span>
               </div>
-              <button onClick={() => { const preset = PRESET_SPECS.find(s => s.id === ex.id); if (preset) onStart(preset); }}
+              <button onClick={() => { const preset = PRESET_SPECS.find(s => s.id === ex.id); if (preset) begin(preset); }}
                 className="mt-1 flex items-center justify-center gap-2 px-4 py-2 rounded bg-[var(--accent)] text-white font-medium hover:opacity-90">
                 <Maximize size={16} /> Bắt đầu{IN_SEB ? '' : ' (toàn màn hình)'}
               </button>
@@ -337,7 +352,7 @@ export function ExamLobby({ initialDraft, onStart, onExit, startError, history, 
                   <tr className="border-t border-[var(--border)]">
                     <td className="py-1.5 pr-3 whitespace-nowrap">{new Date(h.at).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })}</td>
                     <td className="py-1.5 pr-3">{h.title}{!h.proctored && <span className="ml-1 text-xs text-blue-500">(luyện tập)</span>}
-                      {h.unverified && <span className="ml-1 text-xs text-red-500" title="Bản ghi không có chữ ký hợp lệ: làm trên bản cũ trước khi có niêm phong, hoặc dữ liệu đã bị sửa.">(chưa xác minh)</span>}</td>
+                      {h.unverified && <span className="ml-1 text-xs text-red-500" title="Mất giám sát, nộp trễ hoặc dữ liệu bị sửa; hoặc bản ghi làm trên bản cũ, không có chữ ký hợp lệ.">(chưa xác minh)</span>}</td>
                     <td className="py-1.5 pr-3 font-semibold whitespace-nowrap">{formatPoints(h.score)}/{formatPoints(h.max)}</td>
                     <td className="py-1.5 pr-3 whitespace-nowrap">{formatClock(h.durationMs)}</td>
                     <td className="py-1.5 text-right whitespace-nowrap">
@@ -345,7 +360,7 @@ export function ExamLobby({ initialDraft, onStart, onExit, startError, history, 
                         className="inline-flex items-center gap-1 text-xs px-2 py-1 mr-1.5 rounded border border-[var(--accent)] text-[var(--accent)] hover:bg-[var(--accent)]/10">
                         <Eye size={12} /> {reviewId === h.id ? 'Đóng' : 'Xem lại'}
                       </button>
-                      <button onClick={() => onStart(h.spec)} className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--bg-secondary)]">
+                      <button onClick={() => begin(retakeSpec(h.spec))} title={retakeSpec(h.spec).proctored ? undefined : 'Đề đã xem đáp án nên chỉ làm lại ở chế độ luyện tập'} className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--bg-secondary)]">
                         <RotateCcw size={12} /> Làm lại
                       </button>
                     </td>
@@ -364,29 +379,28 @@ export function ExamLobby({ initialDraft, onStart, onExit, startError, history, 
           </div>
         </section>
       )}
+
+      <CertificateCheck />
     </div>
   );
 }
 
 function HistoryReview({ entry }: { entry: ExamHistoryEntry }) {
-  const exam = resolveExam(entry.spec);
-  if (!exam) return <p className="text-sm text-[var(--text-secondary)]">Đề của lần làm này không còn trong ngân hàng.</p>;
+  const { review, certificate } = entry;
+  if (!review) {
+    const problems = legacyReview(entry);
+    return (
+      <div className="flex flex-col gap-3">
+        <p className="text-xs text-[var(--text-secondary)]">Lần làm này được lưu trước khi đáp án chuyển về máy chủ nên chỉ còn điểm, code và kết quả từng test.</p>
+        {problems.length > 0 && <ExamReview items={problems} />}
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col gap-3">
-      {exam.questions.length > 0 && <TheoryReview questions={exam.questions} answers={entry.answers ?? {}} seed={historySeed(entry)} />}
-      {exam.problems.length > 0 && (
-        <ExamReview items={exam.problems.map(p => {
-          const code = entry.codes?.[p.id];
-          const verdicts = entry.verdicts?.[p.id];
-          return { problem: p, code, verdicts, language: entry.langs?.[p.id], score: verdicts ? scoreProblem(p, verdicts) : undefined };
-        })} />
-      )}
+      {certificate && <CertificateCard certificate={certificate} />}
+      {review.questions.length > 0 && <TheoryReview questions={review.questions} />}
+      {review.problems.length > 0 && <ExamReview items={review.problems} />}
     </div>
   );
-}
-
-/** Thời điểm bắt đầu của một lần làm trong lịch sử (id = `${spec.id}@${startedAt}`): seed xáo lựa chọn của lần làm đó. */
-function historySeed(entry: ExamHistoryEntry): number | undefined {
-  const seed = Number(entry.id.slice(entry.id.lastIndexOf('@') + 1));
-  return Number.isFinite(seed) && seed > 0 ? seed : undefined;
 }

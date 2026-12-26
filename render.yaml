@@ -23,6 +23,10 @@ services:
     envVars:
       - key: CORS_ORIGINS
         value: https://devk4z.github.io
+      # Seals running exams and signs exam results. Render creates it once and keeps it; without it
+      # every restart ends the exams in progress and voids earlier certificates.
+      - key: EXAM_SECRET
+        generateValue: true
       # GDB stepping on 0.1 CPU needs more than the default 5s (run.sh allows up to 20s).
       - key: RUN_TIMEOUT_MS
         value: "20000"

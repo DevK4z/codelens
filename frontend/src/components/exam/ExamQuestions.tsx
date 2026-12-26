@@ -2,18 +2,19 @@ import { useState } from 'react';
 import { LoaderCircle, Play } from 'lucide-react';
 import { CodeEditor } from '../CodeEditor';
 import { DifficultyBadge } from '../DifficultyBadge';
-import { chapterTitle, difficultyLabel, optionOrder } from '../../data/exams';
-import type { CodeProblem, TheoryItem } from '../../data/exams';
+import { chapterTitle, difficultyLabel } from '../../data/exams';
 import { LANGUAGES, isStarterCode, languageInfo } from '../../data/languages';
 import type { ExamLanguage } from '../../data/languages';
-import { JudgeUnsupported, executeCode, judgeCode } from '../../engine/api';
-import { formatPoints, outputsMatch } from '../../engine/examGrading';
+import { judgeCode } from '../../engine/api';
+import type { JudgeResult } from '../../engine/api';
+import type { ExamProblem, ExamQuestion } from '../../engine/examApi';
+import { formatPoints } from '../../engine/examStore';
 import type { ThemeMode } from '../../engine/types';
 import { FlagButton } from './ExamParts';
 
-/** Trang lý thuyết: mọi câu trắc nghiệm trên một trang; thứ tự lựa chọn xáo theo phiên thi. */
-export function TheoryView({ questions, seed, answers, onAnswer, flags, onToggleFlag }: {
-  questions: TheoryItem[]; seed: number; answers: Record<string, number>; onAnswer: (q: TheoryItem, option: number) => void;
+/** Trang lý thuyết: mọi câu trắc nghiệm trên một trang; máy chủ đã xáo lựa chọn theo phiên thi. */
+export function TheoryView({ questions, answers, onAnswer, flags, onToggleFlag }: {
+  questions: ExamQuestion[]; answers: Record<string, number>; onAnswer: (q: ExamQuestion, option: number) => void;
   flags: Set<string>; onToggleFlag: (id: string) => void;
 }) {
   return (
@@ -31,12 +32,12 @@ export function TheoryView({ questions, seed, answers, onAnswer, flags, onToggle
           <p id={`theory-prompt-${q.id}`} className="font-medium whitespace-pre-wrap">{q.prompt}</p>
           {q.code && <pre className="rounded bg-[var(--bg-secondary)] border border-[var(--border)] p-3 font-mono text-xs whitespace-pre overflow-x-auto">{q.code}</pre>}
           <div className="flex flex-col gap-1.5" role="radiogroup" aria-label={`Câu ${i + 1}`} aria-describedby={`theory-prompt-${q.id}`}>
-            {optionOrder(seed, q.id, q.options.length).map((k, pos) => {
+            {q.options.map((option, k) => {
               const on = answers[q.id] === k;
               return (
                 <label key={k} className={`flex items-start gap-2 px-3 py-2 rounded border cursor-pointer ${on ? 'border-[var(--accent)] bg-[var(--accent)]/10' : 'border-[var(--border)] hover:bg-[var(--bg-secondary)]'}`}>
                   <input type="radio" name={`theory-${q.id}`} checked={on} onChange={() => onAnswer(q, k)} className="mt-0.5 accent-[var(--accent)]" />
-                  <span><strong className="mr-1">{String.fromCharCode(65 + pos)}.</strong>{q.options[k]}</span>
+                  <span><strong className="mr-1">{String.fromCharCode(65 + k)}.</strong>{option}</span>
                 </label>
               );
             })}
@@ -48,7 +49,7 @@ export function TheoryView({ questions, seed, answers, onAnswer, flags, onToggle
 }
 
 export function ProblemView({ problem, index, code, onChange, theme, flagged, onToggleFlag, editorRevision, language, onLanguageChange }: {
-  problem: CodeProblem; index: number; code: string; onChange: (code: string) => void; theme: ThemeMode;
+  problem: ExamProblem; index: number; code: string; onChange: (code: string) => void; theme: ThemeMode;
   flagged: boolean; onToggleFlag: () => void; editorRevision: number;
   language: ExamLanguage; onLanguageChange: (language: ExamLanguage) => void;
 }) {
@@ -61,75 +62,37 @@ export function ProblemView({ problem, index, code, onChange, theme, flagged, on
     if (isStarterCode(code)) { setPendingLanguage(null); setRunResults([]); onLanguageChange(next); }
     else setPendingLanguage(next);
   };
-  const samples = problem.tests.filter(t => !t.hidden);
+  const { samples } = problem;
   const [running, setRunning] = useState(false);
   const [runResults, setRunResults] = useState<{ title: string; input: string; expected?: string; actual: string; ok?: boolean; error?: string }[]>([]);
   const [customInput, setCustomInput] = useState(samples[0]?.input ?? '');
 
-  const runSamples = async () => {
+  const run = async (work: () => Promise<typeof runResults>) => {
     setRunning(true);
-    try {
-      const res = await judgeCode(code, samples.map(t => ({ stdin: t.input, expected: t.output })), {
-        language,
-        maxAttempts: 2,
-        onWait: (seconds, reason) => setRunResults([{ title: 'Đang chờ máy chủ', input: '', actual: '', error: seconds > 0 ? `${reason}, tự thử lại sau ${seconds} giây…` : `${reason}…` }]),
-      });
-      setRunResults(res.status === 'compile_error'
-        ? [{ title: 'Lỗi biên dịch', input: '', actual: '', ok: false, error: res.error ?? 'Lỗi biên dịch.' }]
-        : res.tests.map((r, i) => ({
-          title: `Ví dụ ${i + 1}`, input: samples[i].input, expected: samples[i].output, actual: r.stdout, ok: r.verdict === 'accepted',
-          error: r.verdict === 'time_limit_exceeded' ? 'Chương trình chạy quá thời gian.' : r.verdict === 'runtime_error' ? r.stderr || 'Lỗi khi chạy' : undefined,
-        })));
-    } catch (err) {
-      if (err instanceof JudgeUnsupported && language === 'cpp') await runSamplesOneByOne();
-      else setRunResults([{ title: 'Không chạy được', input: '', actual: '', ok: false, error: err instanceof Error ? err.message : String(err) }]);
-    }
+    try { setRunResults(await work()); }
+    catch (err) { setRunResults([{ title: 'Không chạy được', input: '', actual: '', ok: false, error: err instanceof Error ? err.message : String(err) }]); }
     setRunning(false);
   };
+  const judge = (tests: { stdin: string; expected?: string }[]) => judgeCode(code, tests, {
+    language,
+    maxAttempts: 2,
+    onWait: (seconds, reason) => setRunResults([{ title: 'Đang chờ máy chủ', input: '', actual: '', error: seconds > 0 ? `${reason}, tự thử lại sau ${seconds} giây…` : `${reason}…` }]),
+  });
+  const compileError = (res: JudgeResult) => ({ title: 'Lỗi biên dịch', input: '', actual: '', ok: false, error: res.error ?? 'Lỗi biên dịch.' });
+  const runError = (r: JudgeResult['tests'][number]) =>
+    (r.verdict === 'time_limit_exceeded' ? 'Chương trình chạy quá thời gian.' : r.verdict === 'runtime_error' ? r.stderr || 'Lỗi khi chạy' : undefined);
 
-  const runSamplesOneByOne = async () => {
-    const out: typeof runResults = [];
-    for (let i = 0; i < samples.length; i++) {
-      const t = samples[i];
-      try {
-        const res = await executeCode(code, t.input, 'run', 'gnu++17');
-        const error = res.compilationError || (!res.success ? res.runtimeError || res.stderr || 'Lỗi khi chạy' : undefined);
-        out.push({ title: `Ví dụ ${i + 1}`, input: t.input, expected: t.output, actual: res.stdout || '', ok: !error && outputsMatch(res.stdout || '', t.output), error });
-        if (res.compilationError) break;
-      } catch (err) {
-        out.push({ title: `Ví dụ ${i + 1}`, input: t.input, expected: t.output, actual: '', ok: false, error: err instanceof Error ? err.message : String(err) });
-        break;
-      }
-    }
-    setRunResults(out);
-  };
-
-  const runCustom = async () => {
-    setRunning(true);
-    const title = 'Input tự nhập';
-    try {
-      // /v1/judge không kèm expected chỉ chạy và trả output (verdict "finished"), cho mọi ngôn ngữ.
-      const res = await judgeCode(code, [{ stdin: customInput }], { language, maxAttempts: 2 });
-      const r = res.tests[0];
-      setRunResults([res.status === 'compile_error' || !r
-        ? { title, input: customInput, actual: '', error: res.error ?? 'Lỗi biên dịch.' }
-        : { title, input: customInput, actual: r.stdout,
-          error: r.verdict === 'time_limit_exceeded' ? 'Chương trình chạy quá thời gian.' : r.verdict === 'runtime_error' ? r.stderr || 'Lỗi khi chạy' : undefined }]);
-    } catch (err) {
-      if (err instanceof JudgeUnsupported && language === 'cpp') {
-        try {
-          const res = await executeCode(code, customInput, 'run', 'gnu++17');
-          const error = res.compilationError || (!res.success ? res.runtimeError || res.stderr || 'Lỗi khi chạy' : undefined);
-          setRunResults([{ title, input: customInput, actual: res.stdout || '', error }]);
-        } catch (inner) {
-          setRunResults([{ title, input: customInput, actual: '', error: inner instanceof Error ? inner.message : String(inner) }]);
-        }
-      } else {
-        setRunResults([{ title, input: customInput, actual: '', error: err instanceof Error ? err.message : String(err) }]);
-      }
-    }
-    setRunning(false);
-  };
+  const runSamples = () => run(async () => {
+    const res = await judge(samples.map(t => ({ stdin: t.input, expected: t.output })));
+    return res.status === 'compile_error' ? [compileError(res)] : res.tests.map((r, i) => ({
+      title: `Ví dụ ${i + 1}`, input: samples[i].input, expected: samples[i].output, actual: r.stdout, ok: r.verdict === 'accepted', error: runError(r),
+    }));
+  });
+  // /v1/judge không kèm expected chỉ chạy và trả output (verdict "finished"), cho mọi ngôn ngữ.
+  const runCustom = () => run(async () => {
+    const res = await judge([{ stdin: customInput }]);
+    return res.status === 'compile_error' ? [compileError(res)] : res.tests.map(r => ({ title: 'Input tự nhập', input: customInput, actual: r.stdout, error: runError(r) }));
+  });
 
   return (
     <div className="h-full flex flex-col lg:flex-row min-h-0">
@@ -137,7 +100,7 @@ export function ProblemView({ problem, index, code, onChange, theme, flagged, on
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-[var(--text-secondary)] flex flex-wrap items-center gap-x-1.5 gap-y-1">
             <DifficultyBadge level={problem.difficulty} />
-            <span>Bài {index + 1} · {formatPoints(problem.points)} điểm · {problem.tests.length} test (có test ẩn) · {problem.chapter} {chapterTitle(problem.chapter)}</span>
+            <span>Bài {index + 1} · {formatPoints(problem.points)} điểm · {problem.testCount} test (có test ẩn) · {problem.chapter} {chapterTitle(problem.chapter)}</span>
           </p>
           <FlagButton flagged={flagged} onToggle={onToggleFlag} />
         </div>

@@ -4,18 +4,20 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "build": "tsc",
+    "build": "tsc && node -e \"fs.cpSync('src/exam/solutions', 'dist/exam/solutions', { recursive: true })\"",
     "start": "node dist/server.js",
-    "test": "node --import tsx src/test_samples.ts && node --import tsx test_errors.ts && npm run test:regression && npm run test:types && npm run test:guard && npm run test:api && npm run test:judge && npm run test:cache",
+    "test": "node --import tsx src/test_samples.ts && node --import tsx test_errors.ts && npm run test:regression && npm run test:types && npm run test:guard && npm run test:api && npm run test:judge && npm run test:exam && npm run test:cache",
     "test:guard": "node --import tsx --test guard.test.ts",
     "test:api": "node --import tsx --test api.test.ts",
     "test:render": "node --import tsx --test render-sandbox.test.ts",
     "test:regression": "node --import tsx regression.test.ts",
+    "catalog": "node --import tsx export_exam_catalog.ts",
     "traces": "node --import tsx export_demo_traces.ts",
     "test:types": "node --import tsx type-compat.test.ts",
     "test:debugger": "node --import tsx --test debugger.test.ts",
     "test:native": "node --import tsx --test native.test.ts",
     "test:cache": "node --import tsx --test build-cache.test.ts",
+    "test:exam": "node --import tsx --test exam.test.ts exam-bank.test.ts",
     "test:judge": "node --import tsx --test judge.test.ts judge-languages.test.ts"
   },
   "dependencies": {

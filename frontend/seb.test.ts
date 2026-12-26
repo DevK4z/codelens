@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isSafeExamBrowser, sebVersion } from './src/engine/seb.ts';
+import { isSafeExamBrowser, sebProof, sebVersion } from './src/engine/seb.ts';
 
 const chrome = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15';
 
@@ -26,4 +26,15 @@ test('SEB is recognised by its JavaScript API', () => {
 test('words that merely contain "SEB" do not count', () => {
   assert.equal(isSafeExamBrowser({ navigator: { userAgent: `${chrome} WEBSEB/1.0` } }), false);
   assert.equal(isSafeExamBrowser({ navigator: { userAgent: `${chrome} SEB/` } }), false);
+});
+
+test('the proof carries the page address and the hashes SEB computed, or nothing outside SEB', async () => {
+  const location = { href: 'https://devk4z.github.io/codelens/#thi' };
+  assert.equal(await sebProof({ navigator: { userAgent: chrome }, location }), undefined);
+  const security = { configKey: 'aa', browserExamKey: '' };
+  assert.deepEqual(await sebProof({ location, SafeExamBrowser: { version: '3.7', security } }), { url: 'https://devk4z.github.io/codelens/', hashes: ['aa'] });
+  // Older versions fill the keys in only when asked.
+  const lazy = { configKey: '', updateKeys(done: () => void) { this.configKey = 'bb'; done(); } };
+  assert.deepEqual((await sebProof({ location, SafeExamBrowser: { security: lazy } }))?.hashes, ['bb']);
+  assert.deepEqual((await sebProof({ location, navigator: { userAgent: `${chrome} SEB/3.0` } }))?.hashes, []);
 });

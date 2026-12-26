@@ -172,14 +172,10 @@ export interface JudgeResult {
 /** The backend was deployed before POST /v1/judge existed; callers fall back to one run per test. */
 export class JudgeUnsupported extends Error { name = 'JudgeUnsupported'; }
 
-export interface JudgeOptions {
+export interface JudgeOptions extends PatientOptions {
   /** Mặc định cpp. */
   language?: string;
   standard?: 'gnu++17' | 'gnu++20';
-  maxAttempts?: number;
-  /** Called before each wait so the UI can say why grading paused. */
-  onWait?: (seconds: number, reason: string) => void;
-  wait?: (ms: number) => Promise<unknown>;
 }
 
 const VERDICTS = new Set<JudgeVerdict>(['accepted', 'wrong_answer', 'runtime_error', 'time_limit_exceeded', 'finished']);
@@ -193,39 +189,40 @@ function isJudgeResult(body: any, count: number): body is JudgeResult {
   return body.tests.length === count && body.tests.every((t: any) => t && VERDICTS.has(t.verdict) && typeof t.stdout === 'string');
 }
 
+export interface PatientOptions {
+  maxAttempts?: number;
+  timeoutMs?: number;
+  /** Called before each wait so the UI can say why the request paused. */
+  onWait?: (seconds: number, reason: string) => void;
+  wait?: (ms: number) => Promise<unknown>;
+}
+
 /**
- * Grades code against every test case in one request (compiled once on the server, one rate-limit
- * hit). Waits and retries when the server is rate limiting, busy or asleep.
+ * POSTs JSON and returns the parsed answer. Waits and retries when the server is rate limiting, busy
+ * or asleep; any other refusal is a RunRejected with the server's message.
  */
-export async function judgeCode(code: string, tests: { stdin: string; expected?: string }[], opts: JudgeOptions = {}): Promise<JudgeResult> {
+export async function postPatiently(path: string, payload: unknown, opts: PatientOptions = {}): Promise<unknown> {
   assertApiConfigured();
-  const { language = 'cpp', standard = 'gnu++17', maxAttempts = 4, onWait, wait = sleep } = opts;
-  const post = () => fetch(`${API_BASE}/v1/judge`, {
+  const { maxAttempts = 4, timeoutMs = 180000, onWait, wait = sleep } = opts;
+  const post = () => fetch(`${API_BASE}${path}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ code, language, standard, tests }),
-    // Every test of a submission runs inside this one request on a small CPU share.
-    signal: AbortSignal.timeout(180000),
+    body: JSON.stringify(payload), signal: AbortSignal.timeout(timeoutMs),
   });
-  const giveUp = (reason: string) => new Error(`${reason} Bài làm vẫn được lưu — hãy bấm “Chấm lại” sau ít phút.`);
+  const giveUp = (reason: string) => new Error(`${reason} Hãy thử lại sau ít phút.`);
 
   for (let attempt = 1; ; attempt++) {
     let res: Response | undefined;
     let reason = '';
     try { res = await post(); }
-    catch (err: any) { reason = err?.name === 'TimeoutError' ? 'Hết thời gian chờ backend chấm bài.' : 'Không kết nối được đến backend.'; }
+    catch (err: any) { reason = err?.name === 'TimeoutError' ? 'Hết thời gian chờ backend trả lời.' : 'Không kết nối được đến backend.'; }
     if (res && isWaking(res)) { res = undefined; reason = 'Backend đang khởi động.'; }
 
     if (res) {
-      if (res.ok) {
-        const body = isJson(res) ? await res.json().catch(() => null) : null;
-        if (!isJudgeResult(body, tests.length)) throw new Error('Phản hồi chấm bài của backend không đúng định dạng.');
-        return body;
-      }
-      const problem = isJson(res) ? await res.clone().json().catch(() => null) : null;
-      if (res.status === 404 || res.status === 405) throw new JudgeUnsupported('Backend chưa hỗ trợ chấm gộp /v1/judge.');
+      const body = isJson(res) ? await res.clone().json().catch(() => null) : null;
+      if (res.ok) return body;
       const message = await problemMessage(res);
-      const retryable = res.status === 429 || (res.status === 503 && (!problem || RETRYABLE.has(problem.code)));
-      if (!retryable) throw new Error(message);
+      const retryable = res.status === 429 || (res.status === 503 && (!body || RETRYABLE.has(body.code)));
+      if (!retryable) throw new RunRejected(message, res.status, body?.code);
       if (attempt >= maxAttempts) throw giveUp(message);
       const header = Number(res.headers.get('retry-after'));
       const seconds = Math.min(MAX_RETRY_WAIT_S, Math.max(1, Number.isFinite(header) && header > 0 ? header : 5 * attempt));
@@ -239,4 +236,17 @@ export async function judgeCode(code: string, tests: { stdin: string; expected?:
     try { await healthCheck(); }
     catch (err: any) { throw err instanceof ApiUnavailable ? err : giveUp(err?.message || reason); }
   }
+}
+
+/** Grades code against every test case in one request (compiled once on the server, one rate-limit hit). */
+export async function judgeCode(code: string, tests: { stdin: string; expected?: string }[], opts: JudgeOptions = {}): Promise<JudgeResult> {
+  const { language = 'cpp', standard = 'gnu++17', ...patient } = opts;
+  let body: unknown;
+  try { body = await postPatiently('/v1/judge', { code, language, standard, tests }, patient); }
+  catch (error) {
+    if (error instanceof RunRejected && (error.status === 404 || error.status === 405)) throw new JudgeUnsupported('Backend chưa hỗ trợ chấm gộp /v1/judge.');
+    throw error;
+  }
+  if (!isJudgeResult(body, tests.length)) throw new Error('Phản hồi chấm bài của backend không đúng định dạng.');
+  return body;
 }

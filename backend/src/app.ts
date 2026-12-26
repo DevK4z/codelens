@@ -4,6 +4,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createRunsRouter } from './routes/runs.js';
 import { createJudgeRouter } from './routes/judge.js';
+import { createExamsRouter } from './routes/exams.js';
 import { legacyExecute } from './routes/execute.js';
 import { ApiError, methodNotAllowed, notFound, problemHandler } from './problem.js';
 import { isDirectLocal, LOCAL_RUNNER_PUBLIC_ERROR, rateLimit, trustProxy } from './guard.js';
@@ -53,6 +54,7 @@ export function createApp() {
   app.use('/api/v1/runs', createRunsRouter(limiter));
   // A whole submission (every test case) costs one hit of the same budget.
   app.use('/api/v1/judge', createJudgeRouter(limiter));
+  app.use('/api/v1/exams', createExamsRouter(limiter, origins));
 
   // Deprecated aliases with the pre-v1 response shapes; see routes/execute.ts.
   app.get('/api/health', async (req, res) => {
