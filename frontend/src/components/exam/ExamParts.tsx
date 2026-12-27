@@ -18,12 +18,12 @@ export function TheoryReview({ questions }: { questions: ResultQuestion[] }) {
           const { chosen } = q;
           const ok = chosen === q.answer;
           return (
-            <li key={q.id} className={`rounded border p-3 flex flex-col gap-2 ${ok ? 'border-green-500/40' : 'border-red-500/40'}`} data-testid={`theory-review-${q.id}`}>
+            <li key={q.id} className={`rounded-lg border p-3 flex flex-col gap-2 ${ok ? 'border-green-500/40' : 'border-red-500/40'}`} data-testid={`theory-review-${q.id}`}>
               <p><strong>Câu {i + 1}.</strong> <span className={ok ? 'text-green-600' : 'text-red-500'}>{ok ? 'Đúng' : chosen === undefined ? 'Chưa trả lời' : 'Sai'}</span> — {q.prompt}</p>
-              {q.code && <pre className="rounded bg-[var(--bg-secondary)] border border-[var(--border)] p-2 font-mono text-xs whitespace-pre overflow-x-auto">{q.code}</pre>}
+              {q.code && <pre className="rounded-lg bg-[var(--bg-secondary)] border border-[var(--border)] p-2 font-mono text-xs whitespace-pre overflow-x-auto">{q.code}</pre>}
               <ul className="flex flex-col gap-1">
                 {q.options.map((option, k) => (
-                  <li key={k} className={`px-2 py-1 rounded ${k === q.answer ? 'bg-green-500/15' : k === chosen ? 'bg-red-500/15' : ''}`}>
+                  <li key={k} className={`px-2 py-1 rounded-lg ${k === q.answer ? 'bg-green-500/15' : k === chosen ? 'bg-red-500/15' : ''}`}>
                     <span aria-hidden="true">{k === q.answer ? '✓ ' : k === chosen ? '✗ ' : '\u2003'}</span>
                     <strong className="mr-1">{String.fromCharCode(65 + k)}.</strong>{option}
                     {k === q.answer && <span className="text-xs text-green-600"> (đáp án đúng)</span>}
@@ -80,7 +80,7 @@ export function ChapterBars({ rows }: { rows: ChapterScore[] }) {
         return (
           <li key={r.chapter} className="grid grid-cols-[minmax(0,11rem)_1fr_auto] items-center gap-2">
             <span className="truncate" title={chapterTitle(r.chapter)}><strong>{r.chapter}</strong> {chapterTitle(r.chapter)}</span>
-            <span className="h-2 rounded bg-[var(--bg-secondary)] overflow-hidden" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={r.chapter}>
+            <span className="h-2 rounded-lg bg-[var(--bg-secondary)] overflow-hidden" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={r.chapter}>
               <span className={`block h-full ${color}`} style={{ width: `${pct}%` }} />
             </span>
             <span className="tabular-nums w-24 text-right">{formatPoints(r.got)}/{formatPoints(r.max)} ({pct}%)</span>
@@ -93,7 +93,7 @@ export function ChapterBars({ rows }: { rows: ChapterScore[] }) {
 
 export function SebQuitLink() {
   return (
-    <a href={SEB_QUIT_URL} className="flex items-center gap-2 px-4 py-2 rounded border border-red-500/50 text-red-500 hover:bg-red-500/10">
+    <a href={SEB_QUIT_URL} className="flex items-center gap-2 px-4 py-2 rounded-lg border border-red-500/50 text-red-500 hover:bg-red-500/10">
       <LogOut size={16} /> Thoát Safe Exam Browser
     </a>
   );
@@ -114,7 +114,7 @@ export function SebNotice() {
 export function FlagButton({ flagged, onToggle }: { flagged: boolean; onToggle: () => void }) {
   return (
     <button onClick={onToggle} aria-pressed={flagged}
-      className={`flex items-center gap-1 px-2 py-1 rounded border text-xs ${flagged ? 'border-orange-500 text-orange-500 bg-orange-500/10' : 'border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)]'}`}>
+      className={`flex items-center gap-1 px-2 py-1 rounded-lg border text-xs ${flagged ? 'border-orange-500 text-orange-500 bg-orange-500/10' : 'border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)]'}`}>
       <Flag size={12} className={flagged ? 'fill-orange-500' : ''} /> {flagged ? 'Đã đánh dấu' : 'Đánh dấu xem lại'}
     </button>
   );

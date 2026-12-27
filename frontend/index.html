@@ -1,13 +1,17 @@
 <!DOCTYPE html>
-<html lang="vi" class="dark">
+<html lang="vi">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="description" content="Viết C++, xem chương trình chạy từng dòng và luyện cấu trúc dữ liệu, giải thuật." />
     <title>CodeLens — Học thuật toán</title>
+    <!-- Chọn sáng/tối trước khi vẽ để trang không nháy. -->
+    <script>try{var t=localStorage.getItem('theme')}catch(e){}document.documentElement.className=t==='light'||t==='dark'?t:matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'</script>
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./fonts/fonts.css" />
   </head>
   <body class="bg-[var(--bg-primary)] text-[var(--text-primary)]">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-

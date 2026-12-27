@@ -32,7 +32,7 @@ export function TutorPanel({ context, onClose }: { context: TutorContext; onClos
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<Message[]>(() => [{
     role: 'tutor',
-    text: 'Chào bạn! Mình là trợ lý DSA của CodeLens, chạy ngay trong trình duyệt và trả lời dựa trên đúng lần chạy của bạn. Hỏi mình về bước đang xem, một biến, độ phức tạp, lỗi trong code hoặc một khái niệm của học phần nhé.',
+    text: 'Chào bạn! Mình là trợ lý DSA của CodeLens, chạy ngay trên máy bạn và trả lời dựa trên đúng lần chạy của bạn. Hỏi mình về bước đang xem, một biến, độ phức tạp, lỗi trong code hoặc một khái niệm của học phần nhé.',
     chips: suggestions(context, 'hint'),
   }]);
   const end = useRef<HTMLDivElement>(null);

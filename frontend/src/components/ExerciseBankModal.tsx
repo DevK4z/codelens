@@ -1,171 +1,140 @@
-import { X, BookOpen, CheckCircle, Circle } from 'lucide-react';
+import { ArrowLeft, Check, Circle, Search, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { ExerciseItem, EXERCISES } from '../data/exercises';
-import { useState, useEffect, useRef } from 'react';
-import { ExerciseStatement } from './ExerciseStatement';
 import { EXERCISE_SOLUTIONS } from '../data/exerciseSolutions';
+import { chapterName, lineColor, plain } from '../data/chapters';
+import { ExerciseStatement } from './ExerciseStatement';
 
 interface ExerciseBankModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSelect: (exercise: ExerciseItem) => void;
   onPreview: (exercise: ExerciseItem) => void;
+  /** Bài đang làm, để mở ra là thấy ngay. */
+  currentId?: string;
 }
 
-export function ExerciseBankModal({ isOpen, onClose, onSelect, onPreview }: ExerciseBankModalProps) {
+const PROGRESS_KEY = 'codelens_progress';
+const KINDS: Record<ExerciseItem['kind'], string> = { G: 'Bài tập', V: 'Ví dụ', R: 'Lý thuyết' };
+const CHAPTERS = [...new Set(EXERCISES.map(e => e.chapter))];
+const SEARCHABLE = new Map(EXERCISES.map(e => [e.id, plain(`${e.id} ${e.title} ${chapterName(e.chapter)}`)]));
+
+export function ExerciseBankModal({ isOpen, onClose, onSelect, onPreview, currentId }: ExerciseBankModalProps) {
   const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => { if (isOpen) dialog.current?.showModal(); else dialog.current?.close(); }, [isOpen]);
-  const [selectedChapter, setSelectedChapter] = useState<string>('All');
-  const [selectedType, setSelectedType] = useState<string>('All');
+  const list = useRef<HTMLDivElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const [chapter, setChapter] = useState('all');
+  const [kind, setKind] = useState('all');
   const [completion, setCompletion] = useState('all');
-  const [searchQuery, setSearchQuery] = useState('');
-  
-  // Progress tracking via localStorage
-  const [progress, setProgress] = useState<Record<string, boolean>>({});
-
-  useEffect(() => {
-    try { const saved = localStorage.getItem('codelens_progress'); if (saved) setProgress(JSON.parse(saved)); } catch { /* Optional progress. */ }
-  }, []);
-
-
-
-  const chapterNames: Record<string, string> = { L1: 'Độ phức tạp', L2: 'Đệ quy', 'L3.1': 'Quy hoạch động', 'L3.2': 'Tham lam', L4: 'Danh sách liên kết', L5: 'Stack & Queue', L6: 'Cây', L7: 'Sắp xếp', L8: 'Merge & Quick Sort', L9: 'Tìm kiếm & Băm' };
-  const chapters = ['All', ...Array.from(new Set(EXERCISES.map(e => e.chapter)))];
-  
-  const filtered = EXERCISES.filter(e => {
-    if (completion === 'done' && !progress[e.id]) return false;
-    if (completion === 'todo' && progress[e.id]) return false;
-    if (selectedChapter !== 'All' && e.chapter !== selectedChapter) return false;
-    if (selectedType !== 'All' && e.kind !== selectedType) return false;
-    if (searchQuery && !e.title.toLowerCase().includes(searchQuery.toLowerCase()) && !e.id.toLowerCase().includes(searchQuery.toLowerCase())) return false;
-    return true;
+  const [query, setQuery] = useState('');
+  const [chosenId, setChosenId] = useState(currentId);
+  // Màn hình hẹp chỉ đủ chỗ cho danh sách hoặc đề bài.
+  const [view, setView] = useState<'list' | 'detail'>('list');
+  const [progress, setProgress] = useState<Record<string, boolean>>(() => {
+    try { return JSON.parse(localStorage.getItem(PROGRESS_KEY) ?? '{}') ?? {}; } catch { return {}; }
   });
 
+  useEffect(() => {
+    if (!isOpen) { dialog.current?.close(); return; }
+    dialog.current?.showModal();
+    setView('list');
+    if (currentId) setChosenId(currentId);
+    // Trên máy cảm ứng, focus vào ô tìm kiếm sẽ bật bàn phím che mất danh sách.
+    if (window.matchMedia?.('(pointer: fine)').matches) search.current?.focus();
+  }, [isOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const words = plain(query).split(/\s+/).filter(Boolean);
+  const filtered = EXERCISES.filter(e =>
+    (completion === 'all' || (completion === 'done') === !!progress[e.id])
+    && (chapter === 'all' || e.chapter === chapter)
+    && (kind === 'all' || e.kind === kind)
+    && words.every(word => SEARCHABLE.get(e.id)!.includes(word)));
+  const chosen = filtered.find(e => e.id === chosenId) ?? filtered[0];
+  const doneIn = useMemo(() => new Map(CHAPTERS.map(id => [id, EXERCISES.filter(e => e.chapter === id && progress[e.id]).length])), [progress]);
+  const doneCount = EXERCISES.filter(e => progress[e.id]).length;
+
+  useEffect(() => { if (isOpen) list.current?.querySelector('[aria-current=true]')?.scrollIntoView?.({ block: 'nearest' }); }, [isOpen, chosen?.id]);
+
+  const toggleDone = (id: string) => {
+    const next = { ...progress };
+    if (next[id]) delete next[id]; else next[id] = true;
+    setProgress(next);
+    try { localStorage.setItem(PROGRESS_KEY, JSON.stringify(next)); } catch { /* Giữ trong lần mở này. */ }
+  };
+  const clearFilters = () => { setChapter('all'); setKind('all'); setCompletion('all'); setQuery(''); };
+  /** Mũi tên lên/xuống đi giữa các bài, cả khi đang gõ tìm kiếm. */
+  const walk = (e: KeyboardEvent) => {
+    if ((e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || (e.target as Element).closest('select') || !chosen) return;
+    e.preventDefault();
+    const next = filtered[filtered.indexOf(chosen) + (e.key === 'ArrowDown' ? 1 : -1)];
+    if (next) setChosenId(next.id);
+  };
+  const start = (exercise: ExerciseItem) => { onSelect(exercise); onClose(); };
+
   return (
-    <dialog ref={dialog} onCancel={onClose} onClose={onClose} aria-label="Ngân hàng bài tập DSA" className="m-auto p-0 rounded-xl w-[96vw] max-w-6xl bg-[var(--bg-primary)] text-[var(--text-primary)] backdrop:bg-black/60">
-      <div className="bg-[var(--bg-primary)] w-full max-w-6xl h-[85dvh] rounded-xl flex flex-col border border-[var(--border)] shadow-2xl overflow-hidden">
-        
-        <div className="flex items-center justify-between p-4 border-b border-[var(--border)] bg-[var(--bg-secondary)]">
-          <div className="flex items-center gap-2">
-            <BookOpen className="text-[var(--accent)]" />
-            <h2 className="text-xl font-bold">Ngân hàng bài tập DSA</h2>
+    <dialog ref={dialog} onCancel={onClose} onClose={onClose} aria-label="Ngân hàng bài tập DSA" className="bank">
+      <div className="bank-frame">
+        <div className="bank-head" onKeyDown={walk}>
+          <h2>Ngân hàng bài tập</h2>
+          <label className="bank-search">
+            <Search size={16} aria-hidden="true" />
+            <input ref={search} type="text" aria-label="Tìm bài tập" placeholder="Tìm theo tên hoặc mã, gõ không dấu cũng được" value={query}
+              onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && chosen && !e.nativeEvent.isComposing) start(chosen); }} />
+          </label>
+          <div className="bank-filters">
+            <select aria-label="Chương" value={chapter} onChange={e => setChapter(e.target.value)}>
+              <option value="all">Mọi chương</option>
+              {CHAPTERS.map(id => <option key={id} value={id}>{id} {chapterName(id)}</option>)}
+            </select>
+            <select aria-label="Loại bài" value={kind} onChange={e => setKind(e.target.value)}>
+              <option value="all">Mọi loại</option>
+              {Object.entries(KINDS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            </select>
+            <select aria-label="Trạng thái học" value={completion} onChange={e => setCompletion(e.target.value)}>
+              <option value="all">Đã xong {doneCount}/{EXERCISES.length}</option><option value="todo">Chỉ bài chưa xong</option><option value="done">Chỉ bài đã xong</option>
+            </select>
           </div>
-          <button aria-label="Đóng ngân hàng bài tập" onClick={onClose} className="p-2 hover:bg-[var(--bg-panel)] rounded-md">
-            <X size={20} />
-          </button>
+          <button aria-label="Đóng ngân hàng bài tập" onClick={onClose} className="icon-button"><X size={20} /></button>
         </div>
 
-        <div className="flex flex-col md:flex-row flex-1 overflow-hidden">
-          {/* Sidebar */}
-          <div className="w-full md:w-64 shrink-0 max-h-[30vh] md:max-h-none border-r border-[var(--border)] bg-[var(--bg-panel)] flex flex-col p-4 gap-4 overflow-y-auto">
-            <div>
-              <label className="text-sm font-semibold mb-2 block">Tìm kiếm</label>
-              <input 
-                type="text" 
-                placeholder="ID hoặc tên bài..." 
-                className="w-full bg-[var(--bg-primary)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-              />
-            </div>
-            
-            <div>
-              <label className="text-sm font-semibold mb-2 block">Chương</label>
-              <select 
-                className="w-full bg-[var(--bg-primary)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
-                value={selectedChapter}
-                onChange={e => setSelectedChapter(e.target.value)}
-              >
-                {chapters.map(c => <option key={c} value={c}>{c === 'All' ? 'Tất cả chương' : `${chapterNames[c] || "Chương"} · ${c}`}</option>)}
-              </select>
-            </div>
-
-            <div>
-              <label className="text-sm font-semibold mb-2 block">Loại</label>
-              <select 
-                className="w-full bg-[var(--bg-primary)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
-                value={selectedType}
-                onChange={e => setSelectedType(e.target.value)}
-              >
-                <option value="All">Tất cả</option>
-                <option value="G">G - Bài tập / Yêu cầu</option>
-                <option value="V">V - Ví dụ / Thao tác</option>
-                <option value="R">R - Chỉ nhắc tên</option>
-              </select>
-            </div>
-
-            <label className="text-sm font-semibold">Trạng thái
-              <select aria-label="Trạng thái học" value={completion} onChange={e => setCompletion(e.target.value)} className="w-full mt-2 p-2 rounded border border-[var(--border)] bg-[var(--bg-primary)]">
-                <option value="all">Tất cả bài</option><option value="todo">Chưa hoàn thành</option><option value="done">Đã tự đánh dấu hoàn thành</option>
-              </select>
-            </label>
-            <div className="mt-auto pt-4 border-t border-[var(--border)]">
-              <div className="text-sm text-[var(--text-secondary)]">
-                Tự đánh dấu: {Object.values(progress).filter(Boolean).length} / {EXERCISES.length}
-              </div>
-              <div className="w-full bg-[var(--bg-primary)] h-2 rounded-full mt-2 overflow-hidden border border-[var(--border)]">
-                <div 
-                  className="bg-green-500 h-full" 
-                  style={{ width: `${(Object.keys(progress).length / EXERCISES.length) * 100}%` }}
-                />
-              </div>
-            </div>
+        <div className="bank-body" data-view={view}>
+          <div className="bank-list" ref={list} onKeyDown={walk}>
+            {CHAPTERS.map(id => {
+              const items = filtered.filter(e => e.chapter === id);
+              return items.length > 0 && <section key={id} aria-label={`${id} ${chapterName(id)}`} style={{ '--line': lineColor(id) } as CSSProperties}>
+                <h3>{chapterName(id)}<span>{doneIn.get(id)}/{EXERCISES.filter(e => e.chapter === id).length} xong</span></h3>
+                <div className="bank-line">
+                  {items.map(ex => <button key={ex.id} className="bank-item" aria-current={ex === chosen} onDoubleClick={() => start(ex)}
+                    onClick={() => { setChosenId(ex.id); setView('detail'); }}>
+                    <span className={`station ${progress[ex.id] ? 'is-done' : ''}`} aria-hidden="true" />
+                    <span>{ex.title}{progress[ex.id] && <span className="sr-only"> (đã xong)</span>}</span>
+                    <small>{ex.id}</small>
+                  </button>)}
+                </div>
+              </section>;
+            })}
+            {!filtered.length && <div className="bank-empty">
+              <p>Không có bài nào khớp với tìm kiếm và bộ lọc đang chọn.</p>
+              <button className="btn mt-3" onClick={clearFilters}>Bỏ hết bộ lọc</button>
+            </div>}
           </div>
 
-          {/* Content */}
-          <div className="flex-1 min-h-0 p-4 overflow-y-auto bg-[var(--bg-primary)]">
-            <p className="text-sm text-[var(--text-secondary)] mb-4">{filtered.length} bài · Làm bài hoặc xem code mẫu không thay đổi code chính.</p>
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
-              {filtered.map(ex => (
-                <div key={ex.id} className="border border-[var(--border)] rounded-lg p-4 bg-[var(--bg-secondary)] flex flex-col gap-3 hover:border-[var(--accent)] transition-colors">
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="text-xs font-mono bg-[var(--bg-panel)] px-2 py-1 rounded border border-[var(--border)]">{ex.id}</span>
-                        <span className={`text-xs px-2 py-1 rounded font-bold ${ex.kind === 'G' ? 'bg-blue-500/20 text-blue-400' : ex.kind === 'V' ? 'bg-green-500/20 text-green-400' : 'bg-orange-500/20 text-orange-400'}`}>
-                          {ex.kind === 'G' ? 'BÀI TẬP' : ex.kind === 'V' ? 'VÍ DỤ' : 'LÝ THUYẾT'}
-                        </span>
-                        {progress[ex.id] && <CheckCircle size={16} className="text-green-500" />}
-                      </div>
-                      <h3 className="font-bold text-lg">{ex.title}</h3>
-                    </div>
-                  </div>
-                  
-                  <ExerciseStatement exercise={ex} />
-                  
-                  <div className="mt-auto pt-3 flex flex-wrap gap-2">
-                    {EXERCISE_SOLUTIONS[ex.id] && <button onClick={() => { onClose(); onPreview(ex); }} className="px-3 py-2 border border-[var(--accent)] text-[var(--accent)] rounded text-sm">Xem code mẫu</button>}
-                    <button 
-                      onClick={() => {
-                        onSelect(ex);
-                        onClose();
-                      }}
-                      className="px-4 py-2 bg-[var(--accent)] text-white rounded hover:bg-[var(--accent-hover)] font-medium text-sm flex-1"
-                    >
-                      Làm bài này
-                    </button>
-                    <button
-                      onClick={() => {
-                        const newP = { ...progress };
-                        if (newP[ex.id]) delete newP[ex.id];
-                        else newP[ex.id] = true;
-                        setProgress(newP);
-                        try { localStorage.setItem('codelens_progress', JSON.stringify(newP)); } catch { /* Keep progress in memory. */ }
-                      }}
-                      className="px-3 py-2 border border-[var(--border)] bg-[var(--bg-panel)] rounded hover:bg-[var(--bg-primary)]"
-                      title={progress[ex.id] ? "Bỏ đánh dấu hoàn thành" : "Đánh dấu hoàn thành"} aria-pressed={!!progress[ex.id]}
-                    >
-                      {progress[ex.id] ? <CheckCircle size={18} className="text-green-500" /> : <Circle size={18} />}
-                    </button>
-                  </div>
-                </div>
-              ))}
-              
-              {filtered.length === 0 && (
-                <div className="col-span-full py-12 text-center text-[var(--text-secondary)]">
-                  Không tìm thấy bài tập nào phù hợp.
-                </div>
-              )}
-            </div>
+          <div className="bank-detail">
+            {chosen && <>
+              <button className="btn bank-back" onClick={() => setView('list')}><ArrowLeft size={16} aria-hidden="true" />Danh sách bài</button>
+              <article key={chosen.id} aria-label={`Đề bài ${chosen.id}`} tabIndex={0}>
+                <h3>{chosen.title}</h3>
+                <p className="bank-meta" style={{ '--line': lineColor(chosen.chapter) } as CSSProperties}><i aria-hidden="true" />{chosen.id}, {KINDS[chosen.kind].toLowerCase()} chương {chapterName(chosen.chapter)}</p>
+                <ExerciseStatement exercise={chosen} />
+              </article>
+              <div className="bank-actions">
+                <button className="btn btn-solid" onClick={() => start(chosen)}>Làm bài này</button>
+                {EXERCISE_SOLUTIONS[chosen.id] && <button className="btn" onClick={() => { onClose(); onPreview(chosen); }}>Xem code mẫu</button>}
+                <button className="btn" aria-pressed={!!progress[chosen.id]} onClick={() => toggleDone(chosen.id)}>
+                  {progress[chosen.id] ? <Check size={16} aria-hidden="true" /> : <Circle size={16} aria-hidden="true" />}{progress[chosen.id] ? 'Đã xong' : 'Đánh dấu đã xong'}
+                </button>
+              </div>
+            </>}
           </div>
         </div>
       </div>

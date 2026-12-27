@@ -1,5 +1,6 @@
 import { HighlightedCode } from './HighlightedCode';
 import { useEffect, useRef, useState } from 'react';
+import { X } from 'lucide-react';
 import type { Sample } from '../data/samples';
 
 export type PreviewSample = Sample & { note?: string; expectedOutput?: string };
@@ -25,13 +26,13 @@ export function SamplePreview({ sample, onClose, onTry }: Props) {
   };
 
   return <dialog ref={dialog} onCancel={onClose} onClose={onClose} aria-labelledby="sample-preview-title"
-    className="m-auto w-[96vw] max-w-5xl max-h-[92dvh] rounded-xl border border-[var(--border)] bg-[var(--bg-primary)] text-[var(--text-primary)] p-0 backdrop:bg-black/60">
+    className="m-auto w-[96vw] max-w-5xl max-h-[92dvh] rounded-[14px] border border-[var(--border)] bg-[var(--bg-primary)] text-[var(--text-primary)] p-0 backdrop:bg-black/60">
     {sample && <div className="flex flex-col max-h-[90dvh]">
-      <header className="p-4 border-b border-[var(--border)] flex items-start justify-between gap-3">
-        <div><p className="text-xs text-[var(--accent)]">THƯ VIỆN CODE MẪU · CHỈ XEM</p>
-          <h2 id="sample-preview-title" className="text-lg font-bold mt-1">{sample.name}</h2>
+      <header className="px-5 py-4 border-b border-[var(--border)] bg-[var(--bg-panel)] flex items-start justify-between gap-3">
+        <div>
+          <h2 id="sample-preview-title" className="text-xl font-bold">{sample.name}</h2>
           <p className="text-sm text-[var(--text-secondary)] mt-1">Xem và sao chép không thay đổi code, input hay kết quả đang làm.</p></div>
-        <button onClick={onClose} aria-label="Đóng xem trước" className="rounded border border-[var(--border)] px-3 py-2">✕</button>
+        <button onClick={onClose} aria-label="Đóng xem trước" className="icon-button"><X size={18} /></button>
       </header>
       <div className="overflow-auto p-4 space-y-4 min-h-0">
         <p className="text-sm whitespace-pre-wrap">{sample.description}</p>
@@ -54,8 +55,8 @@ export function SamplePreview({ sample, onClose, onTry }: Props) {
         <p role="status" className="text-sm text-[var(--accent)]">{message}</p>
         <p className="text-xs text-[var(--text-secondary)]">Thử mẫu sẽ mở vùng làm việc riêng. Code chính được lưu trước, và bạn có thể quay lại bất cứ lúc nào.</p>
         <div className="flex flex-wrap justify-end gap-2">
-          <button onClick={onClose} className="px-4 py-2 border border-[var(--border)] rounded">Đóng, giữ code chính</button>
-          <button onClick={() => { const error = onTry(sample); if (error) setMessage(error); else onClose(); }} className="px-4 py-2 rounded bg-[var(--accent)] text-white">Thử mẫu riêng</button>
+          <button onClick={onClose} className="btn">Đóng, giữ code chính</button>
+          <button onClick={() => { const error = onTry(sample); if (error) setMessage(error); else onClose(); }} className="btn btn-solid">Thử mẫu riêng</button>
         </div>
       </footer>
     </div>}

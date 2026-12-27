@@ -128,7 +128,7 @@ function stepQuestions(s: Step): string[] {
 const BUILDERS: Record<Exclude<Intent, 'more' | 'reveal'>, Builder> = {
   greeting: () => ({ text: 'Chào bạn! Mình là trợ lý DSA của CodeLens. Bạn có thể hỏi về bước đang xem ("dòng này làm gì?", "vì sao?"), về giá trị biến, độ phức tạp, lỗi trong code, hoặc một khái niệm như đệ quy, stack, BST.' }),
   capabilities: () => ({
-    text: `Mình là trợ lý tự xây của CodeLens, chạy ngay trong trình duyệt và trả lời dựa trên đúng lần chạy của bạn:\n${bullets([
+    text: `Mình là trợ lý tự xây của CodeLens, chạy ngay trên máy bạn và trả lời dựa trên đúng lần chạy của bạn:\n${bullets([
       'Giải thích bước đang xem: dòng này làm gì, vì sao, bước tiếp theo.',
       'Giá trị và lịch sử thay đổi của một biến (ví dụ "i thay đổi thế nào?").',
       'Vòng lặp đang ở lần thứ mấy, độ phức tạp của thuật toán.',

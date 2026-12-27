@@ -41,7 +41,7 @@ export function VariablePanel({ event, variableRoles, onRoleChange, code = '' }:
   return (
     <div className="overflow-auto h-full p-0">
       <table className="w-full text-sm text-left">
-        <thead className="text-xs uppercase bg-[var(--bg-secondary)] sticky top-0 border-b border-[var(--border)] shadow-sm">
+        <thead className="text-xs bg-[var(--bg-panel)] text-[var(--text-secondary)] sticky top-0 border-b border-[var(--border)]">
           <tr>
             <th className="px-4 py-2 font-medium">Tên biến</th>
             <th className="px-4 py-2 font-medium">Giá trị</th>

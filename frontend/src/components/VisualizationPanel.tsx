@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer
 import { Maximize2, Minimize2, Minus, Plus, Scan } from 'lucide-react';
 import { TraceEvent, VariableRoleMap } from '../engine/types';
 import { indexable, lineFocus } from '../engine/lineFocus';
+import { RUN_KEY } from '../utils/shortcuts';
 import { ArrayViz } from './visualizations/ArrayViz';
 import { MatrixViz } from './visualizations/MatrixViz';
 import { HeapViz } from './visualizations/HeapViz';
@@ -15,6 +16,8 @@ import { recursiveFunctions } from '../engine/insight';
 import { detectStructures, isContainer, structureOf } from '../engine/structures';
 import type { StepFacts } from '../engine/traceFacts';
 import { RecursionViz } from './visualizations/RecursionViz';
+import { StartHere } from './StartHere';
+import type { Sample } from '../data/samples';
 
 interface VisualizationPanelProps {
   event: TraceEvent | null;
@@ -31,6 +34,7 @@ interface VisualizationPanelProps {
   /** Variable pointed at in the code or here; marked in both. */
   hoverName?: string;
   onHoverName?: (name: string | undefined) => void;
+  onSelectSample?: (sample: Sample) => void;
 }
 
 const NO_TRACE: TraceEvent[] = [];
@@ -44,7 +48,7 @@ const nearestScroller = (from: Element | null, axis: 'x' | 'y') => {
 };
 const isMatrix = (value: unknown) => Array.isArray(value) && value.length > 0 && value.every(Array.isArray);
 
-export function VisualizationPanel({ event, variableRoles, isDemo, prevEvent, nextEvent, code = '', focusMode, onToggleFocus, trace = NO_TRACE, step = 0, facts, hoverName, onHoverName }: VisualizationPanelProps) {
+export function VisualizationPanel({ event, variableRoles, isDemo, prevEvent, nextEvent, code = '', focusMode, onToggleFocus, trace = NO_TRACE, step = 0, facts, hoverName, onHoverName, onSelectSample }: VisualizationPanelProps) {
   const [zoom, setZoom] = useState(1);
   const canvas = useRef<HTMLDivElement>(null);
   const zoomBy = (direction: 1 | -1) => setZoom(z => direction > 0 ? ZOOMS.find(x => x > z + 0.01) ?? z : [...ZOOMS].reverse().find(x => x < z - 0.01) ?? z);
@@ -105,16 +109,16 @@ export function VisualizationPanel({ event, variableRoles, isDemo, prevEvent, ne
   const hasRecursion = event && (event.callStack.length > 1 || (event.callStack.length > 0 && entered.some(node => recursive.has(node.func))));
 
   return (
-    <div className="h-full w-full panel rounded-none border-none border-l border-b border-[var(--border)] flex flex-col relative bg-[var(--bg-panel)] overflow-hidden">
-      <div className="p-2 border-b border-[var(--border)] flex justify-between items-center bg-[var(--bg-secondary)]">
-        <h2 className="font-semibold text-sm">Trực quan hóa</h2>
-        <div className="flex flex-wrap items-center justify-end gap-2">
+    <div className="h-full w-full flex flex-col relative overflow-hidden">
+      <div className="panel-heading">
+        <h2>Trực quan hóa</h2>
+        {isDemo && <span>Bản ghi có sẵn của bài mẫu</span>}
+        <div className="panel-tools">
           {event && <div className="view-toggle" role="group" aria-label="Thu phóng">
             <button onClick={() => zoomBy(-1)} disabled={zoom <= ZOOMS[0]} title="Thu nhỏ (Ctrl + lăn chuột)" aria-label="Thu nhỏ"><Minus size={14} /></button>
             <button onClick={resetView} title="Về cỡ 100% và đầu khung. Kéo chuột trong khung để di chuyển." aria-label="Đặt lại khung nhìn"><Scan size={14} className="inline mr-1" />{Math.round(zoom * 100)}%</button>
             <button onClick={() => zoomBy(1)} disabled={zoom >= ZOOMS[ZOOMS.length - 1]} title="Phóng to (Ctrl + lăn chuột)" aria-label="Phóng to"><Plus size={14} /></button>
           </div>}
-          {isDemo && <span className="notice-amber text-[10px] px-2 py-1 rounded font-bold uppercase">Bản ghi bài mẫu</span>}
           {onToggleFocus && <button className="viz-tool" aria-pressed={!!focusMode} onClick={onToggleFocus} title={focusMode ? 'Thoát toàn màn hình (Esc)' : 'Phóng to khung trực quan hóa'}>
             {focusMode ? <Minimize2 size={15} /> : <Maximize2 size={15} />}<span>{focusMode ? 'Thoát' : 'Toàn màn hình'}</span>
           </button>}
@@ -123,14 +127,9 @@ export function VisualizationPanel({ event, variableRoles, isDemo, prevEvent, ne
       <div ref={canvas} className={`viz-canvas flex-1 min-h-0 overflow-auto bg-[var(--bg-primary)] ${event ? 'cursor-grab active:cursor-grabbing' : ''}`} onPointerDown={startPan}
         onMouseOver={e => onHoverName?.((e.target as Element).closest('[data-var]')?.getAttribute('data-var')?.split(' ')[0])} onMouseLeave={() => onHoverName?.(undefined)}>
         {!event ? (
-          <div className="empty-workspace visualization-empty">
-            <div className="array-preview" aria-hidden="true">{[4, 1, 7, 3, 5].map((n, i) => <span key={i} style={{height: `${28+n*8}px`}}>{n}</span>)}</div>
-            <p className="eyebrow">KHÁM PHÁ TỪNG BƯỚC</p>
-            <h3 className="text-xl font-bold mb-2">Nhìn thấy cách code hoạt động</h3>
-            <p className="max-w-md">
-              Viết mã C++ ở trình soạn thảo bên trái, nhập dữ liệu đầu vào và nhấn <strong>Chạy</strong> để xem quá trình thực thi từng bước.
-            </p>
-          </div>
+          <StartHere title="Xem code của bạn chạy từng dòng" onSelectSample={onSelectSample}>
+            Viết code C++, điền dữ liệu nhập rồi nhấn Chạy hoặc <kbd>{RUN_KEY}</kbd>. Biến, mảng và lời gọi hàm sẽ hiện ở đây theo từng bước. Muốn xem thử trước thì mở một bài mẫu.
+          </StartHere>
         ) : event.event === 'stdout' && event.callStack.length === 0 ? (
           <div className="p-4">
             <h3 className="font-semibold mb-2">Đầu ra chương trình (stdout)</h3>

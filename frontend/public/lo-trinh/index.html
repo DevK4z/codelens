@@ -5,9 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="description" content="Tự thiết kế lộ trình học cấu trúc dữ liệu và giải thuật, kèm video, bài đọc và bài tập từ nhiều nền tảng.">
 <title>Lộ trình DSA · CodeLens</title>
-<script>try{var t=localStorage.getItem("theme");if(t==="dark"||t==="light")document.documentElement.dataset.theme=t}catch(e){}</script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script>try{var t=localStorage.getItem("theme");if(t==="dark"||t==="light")document.documentElement.dataset.theme=t}catch(e){}
+// Menu của app máy tính: đổi nền và "Lộ trình học" xử lý tại đây, lệnh khác để app tự quay về CodeLens.
+addEventListener("codelens:menu",function(e){if(e.detail==="roadmap")return e.preventDefault();if(e.detail!=="theme")return;e.preventDefault();var d=document.documentElement,now=d.dataset.theme||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"),t=now==="dark"?"light":"dark";d.dataset.theme=t;try{localStorage.setItem("theme",t)}catch(x){}})</script>
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../fonts/fonts.css">
 <style>
 [hidden]{display:none!important}
 /* VOICE everyday: a study tool for one learner
@@ -112,7 +114,7 @@ textarea.note{color:var(--ink);min-height:64px}
   <div class="top">
     <div>
       <h1>Lộ trình DSA của bạn</h1>
-      <p class="lede"><a class="back" href="../">← Về CodeLens</a><br>Chọn mục tiêu và thời gian, nhận lộ trình kèm video, bài đọc và bài tập từ nhiều nền tảng. Sửa thứ tự, thêm tài liệu riêng, tick để theo dõi tiến độ.</p>
+      <p class="lede"><a class="back" href="../index.html">← Về CodeLens</a><br>Chọn mục tiêu và thời gian, nhận lộ trình kèm video, bài đọc và bài tập từ nhiều nền tảng. Sửa thứ tự, thêm tài liệu riêng, tick để theo dõi tiến độ.</p>
     </div>
     <div class="stats" id="stats"></div>
   </div>
