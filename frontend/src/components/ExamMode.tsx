@@ -60,7 +60,7 @@ export function ExamMode({ theme, onExit, initialDraft = null }: ExamModeProps) 
               <ShieldAlert size={40} className="mx-auto text-red-500" />
               <h3 className="text-lg font-bold">Bài thi đang mở ở tab khác</h3>
               <p className="text-sm text-[var(--text-secondary)]">Mỗi bài thi chỉ được làm trong một tab. Việc mở thêm tab đã được ghi nhận là vi phạm ở tab đang thi. Hãy đóng tab này.</p>
-              <button onClick={onExit} className="px-4 py-2 rounded border border-[var(--border)]">Quay về CodeLens</button>
+              <button onClick={onExit} className="px-4 py-2 rounded-lg border border-[var(--border)]">Quay về CodeLens</button>
             </div>}
       </div>
     );
@@ -89,7 +89,7 @@ export function ExamMode({ theme, onExit, initialDraft = null }: ExamModeProps) 
       <div className={`${shell} overflow-auto`} role="alertdialog" aria-label="Phiên thi bị mất">
         <div className="max-w-3xl w-full mx-auto p-4 md:p-8 flex flex-col gap-4 text-sm">
           <h2 className="text-xl font-bold flex items-center gap-2"><ShieldAlert className="text-red-500" /> Phiên thi không tiếp tục được</h2>
-          <p role="alert" className="p-3 rounded bg-red-500/15 text-red-500">{lost}</p>
+          <p role="alert" className="p-3 rounded-lg bg-red-500/15 text-red-500">{lost}</p>
           <p>Bài này không chấm được nữa. Code bạn đã viết ở bên dưới để chép lại nếu cần; hãy báo giảng viên mã phiên <strong className="font-mono">{sessionTag(session.sid)}</strong>.</p>
           {exam.problems.filter(p => written(p.id)).map(p => (
             <section key={p.id} className="flex flex-col gap-2">
@@ -97,7 +97,7 @@ export function ExamMode({ theme, onExit, initialDraft = null }: ExamModeProps) 
               <HighlightedCode code={problemCode(session, p.id)} language={problemLanguage(session, p.id)} label={`Code của ${p.title}`} />
             </section>
           ))}
-          <button onClick={() => { void leaveFullscreen(); resetAll(); }} className="self-start px-4 py-2 rounded bg-[var(--accent)] text-white">Đóng phiên thi</button>
+          <button onClick={() => { void leaveFullscreen(); resetAll(); }} className="self-start px-4 py-2 rounded-lg bg-[var(--solid)] text-[var(--on-solid)]">Đóng phiên thi</button>
         </div>
       </div>
     );
@@ -162,8 +162,8 @@ export function ExamMode({ theme, onExit, initialDraft = null }: ExamModeProps) 
             ? <span className={`flex items-center gap-1 ${violationCount ? 'text-red-500' : 'text-[var(--text-secondary)]'}`}>
                 <ShieldAlert size={16} /> Vi phạm {violationCount}/{exam.maxViolations}
               </span>
-            : <span className="flex items-center gap-1 px-2 py-0.5 rounded bg-blue-500/15 text-blue-500"><BookOpen size={14} /> Luyện tập</span>}
-          <button onClick={() => setConfirmSubmit(true)} disabled={!!busy} className="flex items-center gap-1 px-3 py-1.5 rounded bg-green-600 text-white hover:bg-green-700 disabled:opacity-50">
+            : <span className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-blue-500/15 text-blue-500"><BookOpen size={14} /> Luyện tập</span>}
+          <button onClick={() => setConfirmSubmit(true)} disabled={!!busy} className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[var(--go-solid)] text-[var(--on-go)] font-semibold hover:opacity-90 disabled:opacity-50">
             <Send size={16} /> Nộp bài
           </button>
         </div>
@@ -183,7 +183,7 @@ export function ExamMode({ theme, onExit, initialDraft = null }: ExamModeProps) 
           {hasTheory && (
             <>
               <button onClick={() => setCurrent(-1)} aria-current={onTheory}
-                className={`text-left font-semibold px-2 py-1.5 rounded border ${onTheory ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]' : 'border-[var(--border)]'} bg-[var(--bg-panel)]`}>
+                className={`text-left font-semibold px-2 py-1.5 rounded-lg border ${onTheory ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]' : 'border-[var(--border)]'} bg-[var(--bg-panel)]`}>
                 Lý thuyết ({answeredCount}/{exam.questions.length} đã trả lời)
               </button>
               <div className="grid grid-cols-6 gap-1" aria-label="Câu lý thuyết">
@@ -191,7 +191,7 @@ export function ExamMode({ theme, onExit, initialDraft = null }: ExamModeProps) 
                   const done = session.answers[q.id] !== undefined;
                   return (
                     <button key={q.id} onClick={() => jumpToQuestion(q.id)} aria-label={`Câu ${i + 1}${done ? ' (đã trả lời)' : ''}`}
-                      className={`relative h-7 rounded border text-xs ${done ? 'bg-[var(--accent)] text-white border-[var(--accent)]' : 'bg-[var(--bg-panel)] border-[var(--border)]'}`}>
+                      className={`relative h-7 rounded-lg border text-xs ${done ? 'bg-[var(--solid)] text-[var(--on-solid)] border-[var(--accent)]' : 'bg-[var(--bg-panel)] border-[var(--border)]'}`}>
                       {i + 1}
                       {flags.has(q.id) && <Flag size={9} className="absolute -top-1 -right-1 text-orange-500 fill-orange-500" aria-label="đã đánh dấu" />}
                     </button>
@@ -207,7 +207,7 @@ export function ExamMode({ theme, onExit, initialDraft = null }: ExamModeProps) 
               const active = !onTheory && index === i;
               return (
                 <button key={p.id} onClick={() => setCurrent(i)} aria-current={active} title={`${p.chapter} · ${chapterTitle(p.chapter)} · ${difficultyLabel(p.difficulty)}`}
-                  className={`relative px-2 py-1.5 rounded border text-left text-xs whitespace-nowrap md:whitespace-normal ${active ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]' : 'border-[var(--border)]'} ${touched ? 'bg-[var(--accent)] text-white' : 'bg-[var(--bg-panel)]'}`}>
+                  className={`relative px-2 py-1.5 rounded-lg border text-left text-xs whitespace-nowrap md:whitespace-normal ${active ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]' : 'border-[var(--border)]'} ${touched ? 'bg-[var(--solid)] text-[var(--on-solid)]' : 'bg-[var(--bg-panel)]'}`}>
                   Bài {i + 1}. {p.title}
                   {flags.has(p.id) && <Flag size={10} className="absolute -top-1 -right-1 text-orange-500 fill-orange-500" aria-label="đã đánh dấu" />}
                 </button>
@@ -239,7 +239,7 @@ export function ExamMode({ theme, onExit, initialDraft = null }: ExamModeProps) 
             <ShieldAlert size={40} className="mx-auto text-red-500" />
             <h3 className="text-lg font-bold">Bạn đã rời chế độ toàn màn hình</h3>
             <p className="text-sm text-[var(--text-secondary)]">Đã ghi nhận vi phạm {violationCount}/{exam.maxViolations}. Đồng hồ vẫn đang chạy. Quay lại toàn màn hình để tiếp tục làm bài.</p>
-            <button onClick={proctoring.backToFullscreen} className="flex items-center justify-center gap-2 px-4 py-2 rounded bg-[var(--accent)] text-white font-medium">
+            <button onClick={proctoring.backToFullscreen} className="flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[var(--solid)] text-[var(--on-solid)] font-medium">
               <Maximize size={16} /> Quay lại toàn màn hình
             </button>
           </div>
@@ -261,8 +261,8 @@ export function ExamMode({ theme, onExit, initialDraft = null }: ExamModeProps) 
               <p className="text-sm text-orange-500 flex items-center gap-2"><Flag size={14} /> Còn {flags.size} mục bạn đánh dấu xem lại.</p>
             )}
             <div className="flex justify-end gap-3">
-              <button onClick={() => setConfirmSubmit(false)} className="px-4 py-2 rounded border border-[var(--border)]">Tiếp tục làm</button>
-              <button onClick={() => submit()} className="px-4 py-2 rounded bg-green-600 text-white">Nộp bài</button>
+              <button onClick={() => setConfirmSubmit(false)} className="px-4 py-2 rounded-lg border border-[var(--border)]">Tiếp tục làm</button>
+              <button onClick={() => submit()} className="px-4 py-2 rounded-lg bg-[var(--go-solid)] text-[var(--on-go)] font-semibold">Nộp bài</button>
             </div>
           </div>
         </div>

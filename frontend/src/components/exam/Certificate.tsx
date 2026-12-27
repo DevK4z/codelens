@@ -26,13 +26,13 @@ export function CertificateCard({ certificate }: { certificate: string }) {
     <section className="rounded-lg border border-green-500/40 bg-green-500/10 p-4 flex flex-col gap-2 text-sm" aria-label="Mã xác nhận kết quả">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-semibold flex items-center gap-2"><BadgeCheck size={18} className="text-green-500" /> Mã xác nhận kết quả</h3>
-        <button onClick={copy} className="flex items-center gap-1 px-3 py-1 rounded border border-[var(--border)] text-xs hover:bg-[var(--bg-secondary)]">
+        <button onClick={copy} className="flex items-center gap-1 px-3 py-1 rounded-lg border border-[var(--border)] text-xs hover:bg-[var(--bg-secondary)]">
           <Copy size={12} /> {copied ? 'Đã chép' : 'Chép mã'}
         </button>
       </div>
       <p className="text-xs text-[var(--text-secondary)]">Gửi mã này cho giảng viên. Điểm, thời gian và số vi phạm nằm trong mã do máy chủ ký; sửa một ký tự là mã hết hiệu lực.</p>
       <textarea readOnly value={certificate} rows={3} aria-label="Mã xác nhận" onFocus={e => e.target.select()}
-        className="w-full font-mono text-xs break-all rounded border border-[var(--border)] bg-[var(--bg-primary)] p-2" />
+        className="w-full font-mono text-xs break-all rounded-lg border border-[var(--border)] bg-[var(--bg-primary)] p-2" />
     </section>
   );
 }
@@ -57,13 +57,13 @@ export function CertificateCheck() {
       <summary className="cursor-pointer font-semibold">Dành cho giảng viên: kiểm tra mã xác nhận kết quả</summary>
       <div className="mt-3 flex flex-col gap-3">
         <textarea value={code} onChange={e => setCode(e.target.value)} rows={3} aria-label="Mã xác nhận cần kiểm tra" placeholder="Dán mã thí sinh gửi, bắt đầu bằng CLX1."
-          className="w-full font-mono text-xs rounded border border-[var(--border)] bg-[var(--bg-primary)] p-2" />
-        <button onClick={check} disabled={!code.trim() || checking} className="self-start px-4 py-2 rounded bg-[var(--accent)] text-white disabled:opacity-40">
+          className="w-full font-mono text-xs rounded-lg border border-[var(--border)] bg-[var(--bg-primary)] p-2" />
+        <button onClick={check} disabled={!code.trim() || checking} className="self-start px-4 py-2 rounded-lg bg-[var(--solid)] text-[var(--on-solid)] disabled:opacity-40">
           {checking ? 'Đang kiểm tra…' : 'Kiểm tra mã'}
         </button>
-        {error && <p role="alert" className="p-3 rounded bg-red-500/15 text-red-500">{error}</p>}
+        {error && <p role="alert" className="p-3 rounded-lg bg-red-500/15 text-red-500">{error}</p>}
         {facts && (
-          <div role="status" className={`rounded border p-3 flex flex-col gap-2 ${doubtful ? 'border-orange-500/50 bg-orange-500/10' : 'border-green-500/40 bg-green-500/10'}`}>
+          <div role="status" className={`rounded-lg border p-3 flex flex-col gap-2 ${doubtful ? 'border-orange-500/50 bg-orange-500/10' : 'border-green-500/40 bg-green-500/10'}`}>
             <p className="font-semibold flex items-center gap-2">
               {doubtful ? <><ShieldAlert size={16} className="text-orange-500" /> Mã thật, nhưng bài thi có dấu hiệu bất thường</> : <><ShieldCheck size={16} className="text-green-500" /> Mã thật</>}
             </p>

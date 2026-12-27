@@ -33,6 +33,10 @@ async function checkHealth(req: Request) {
   return { status: 'ok', runner };
 }
 
+// App máy tính (frontend/src-tauri) mở trang từ chính nó: macOS/Linux dùng địa chỉ đầu, Windows dùng địa chỉ sau.
+// Không đưa vào danh sách trang thi: Safe Exam Browser chỉ chạy trang web.
+const DESKTOP_ORIGINS = ['tauri://localhost', 'http://tauri.localhost'];
+
 export function createApp() {
   const app = express();
   app.set('trust proxy', trustProxy());
@@ -42,7 +46,7 @@ export function createApp() {
   const origins = (process.env.CORS_ORIGINS || 'http://localhost:5173,https://devk4z.github.io')
     .split(',').map(origin => origin.trim().replace(/\/+$/, '')).filter(Boolean);
   // The Pages frontend must be able to read where a created run lives and when to retry.
-  app.use(cors({ origin: origins, exposedHeaders: ['Location', 'Retry-After'] }));
+  app.use(cors({ origin: [...origins, ...DESKTOP_ORIGINS], exposedHeaders: ['Location', 'Retry-After'] }));
   app.use(express.json({ limit: '1mb' }));
 
   // One budget for both execute endpoints, so the deprecated alias cannot double a visitor's quota.

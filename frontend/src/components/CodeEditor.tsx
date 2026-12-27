@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import Editor, { useMonaco } from '@monaco-editor/react';
+import { defineEditorThemes } from '../utils/editorTheme';
 
 interface CodeEditorProps {
   code: string;
@@ -80,22 +81,27 @@ export function CodeEditor({ code, onChange, theme, currentLine, executionStep, 
   };
 
   return (
-    <div className="h-full w-full panel flex flex-col relative border-none rounded-none border-b border-[var(--border)] bg-transparent">
-      <label className="flex items-center gap-2 px-3 py-1 text-xs text-[var(--text-secondary)] shrink-0">
+    <div className="h-full w-full flex flex-col relative overflow-hidden">
+      {onLineNumber && <label className="follow-step">
         <input type="checkbox" checked={followStep} onChange={event => setFollowStep(event.target.checked)} />
         Tự cuộn theo bước chạy
-        {onLineNumber && <span className="ml-auto hidden sm:inline">Bấm số dòng để chạy tới dòng đó</span>}
-      </label>
+        <span className="ml-auto hidden sm:inline">Bấm số dòng để chạy tới dòng đó</span>
+      </label>}
       <div className={`flex-1 min-h-0 ${onLineNumber ? 'run-to-line' : ''}`}>
         <Editor
           height="100%"
           language={language}
-          theme={theme === 'dark' ? 'vs-dark' : 'light'}
+          theme={`codelens-${theme}`}
+          beforeMount={defineEditorThemes}
+          loading={<p className="text-sm text-[var(--text-secondary)]">Đang mở trình soạn thảo…</p>}
           value={code}
           onChange={(val) => onChange(val || '')}
           options={{
             minimap: { enabled: false },
             fontSize: 14,
+            padding: { top: 10, bottom: 10 },
+            renderLineHighlight: 'line',
+            overviewRulerBorder: false,
             wordWrap: 'off',
             scrollBeyondLastLine: false,
             lineNumbers: 'on',

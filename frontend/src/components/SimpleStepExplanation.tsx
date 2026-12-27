@@ -44,7 +44,7 @@ export function SimpleStepExplanation({event, previous, nextEvent, code, trace, 
   const why = insights.length > 0 && <p><strong>Vì sao?</strong><span className="insight">{insights.map((s, i) => <span key={i} className="block">{s}</span>)}</span></p>;
   return <div>
     {(algorithm || loops.length > 0 || counts) && <div className="algo-strip">
-      {algorithm && <details><summary>💡 {algorithm.name} <span>· {algorithm.complexity}</span></summary><p>{algorithm.idea}</p></details>}
+      {algorithm && <details><summary>{algorithm.name} <span>{algorithm.complexity}</span></summary><p>{algorithm.idea}</p></details>}
       {counts && <span className="loop-chips" aria-label="Số phép đã làm tới bước này">
         <span title="Số lần kiểm tra điều kiện if/while tới bước này">so sánh: {counts.compares}</span>
         <span title="Số lần ghi vào ô mảng tới bước này">ghi mảng: {counts.writes}</span>
@@ -74,7 +74,7 @@ export function SimpleStepExplanation({event, previous, nextEvent, code, trace, 
       <p><strong>Tiếp theo</strong><span>{brief.next}</span></p>
     </div> : <>{rows(brief)}{why && <div className="simple-step-rows">{why}</div>}</>}
     <details className="text-xs mt-3 text-[var(--text-secondary)]"><summary>Code và chi tiết kỹ thuật</summary><p className="mt-2 whitespace-pre-wrap break-words">{generateExplanation(event, previous || undefined, undefined, code)}</p></details>
-    <details className="text-sm mt-3"><summary className="text-[var(--accent)]">✨ Giải thích dễ hơn bằng AI</summary>
+    <details className="text-sm mt-3"><summary className="text-[var(--accent)]">Giải thích dễ hơn bằng AI</summary>
       <p className="text-xs text-[var(--text-secondary)] my-2">Khi nhấn Hỏi AI, đoạn code quanh dòng hiện tại và tóm tắt bước sẽ gửi đến Google Gemini. API key chỉ giữ trong bộ nhớ của mục này, không lưu trên máy. Có thể phát sinh phí theo tài khoản Google của bạn.</p>
       <div className="flex flex-wrap gap-2"><input aria-label="Gemini API key" type="password" autoComplete="off" value={key} onChange={e=>setKey(e.target.value)} placeholder="Gemini API key" className="min-w-0 flex-1 p-2 rounded border border-[var(--border)] bg-[var(--bg-primary)]" />
         <button disabled={!key.trim() || loading} onClick={ask} className="run-button disabled:opacity-50">{loading ? 'Đang giải thích…' : 'Hỏi AI về bước này'}</button>

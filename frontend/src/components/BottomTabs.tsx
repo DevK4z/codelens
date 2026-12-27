@@ -29,8 +29,8 @@ type TabType = 'vars' | 'callstack' | 'console';
 
 const TABS: { id: TabType; label: string; icon: ReactNode }[] = [
   { id: 'vars', label: 'Biến', icon: <Database size={15} /> },
-  { id: 'callstack', label: 'Call Stack', icon: <Layers size={15} /> },
-  { id: 'console', label: 'Console', icon: <Terminal size={15} /> },
+  { id: 'callstack', label: 'Lời gọi hàm', icon: <Layers size={15} /> },
+  { id: 'console', label: 'Đầu ra', icon: <Terminal size={15} /> },
 ];
 
 // The step explanation lives under the visualization, so the drawer keeps only raw data views.

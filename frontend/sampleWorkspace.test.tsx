@@ -31,7 +31,9 @@ const input = () => screen.getByPlaceholderText(/Nhập dữ liệu/) as HTMLTex
 const run = () => fireEvent.click(screen.getByRole('button', { name: 'Chạy', exact: true }));
 async function openExercise(index: number) {
   fireEvent.click(screen.getByRole('button', { name: 'Ngân hàng bài tập' }));
-  fireEvent.click((await screen.findAllByRole('button', { name: 'Làm bài này', exact: true }, { timeout: 5000 }))[index]); // the bank loads on first use
+  await screen.findByRole('button', { name: 'Làm bài này' }, { timeout: 5000 }); // the bank loads on first use
+  fireEvent.click(document.querySelectorAll('.bank-item')[index]);
+  fireEvent.click(screen.getByRole('button', { name: 'Làm bài này' }));
 }
 
 test('preview, exercise browsing and closing never replace the main input or saved code', async () => {
@@ -167,7 +169,7 @@ test('changing steps clears stale AI and cancels its request without sending any
   try {
     const view = render(<SimpleStepExplanation event={event} code={'int n;\ncin >> n;'} />);
     assert.equal(count,0);
-    fireEvent.click(screen.getByText('✨ Giải thích dễ hơn bằng AI'));
+    fireEvent.click(screen.getByText('Giải thích dễ hơn bằng AI'));
     fireEvent.change(screen.getByLabelText('Gemini API key'),{target:{value:'test-key'}});
     fireEvent.click(screen.getByRole('button',{name:'Hỏi AI về bước này'}));
     await waitFor(()=>assert.equal(count,1));

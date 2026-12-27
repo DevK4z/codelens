@@ -137,5 +137,7 @@ Sau khi Backend đã chạy ở địa chỉ IP của VPS (hoặc domain mà b�
 4. Value: `https://api.yourdomain.com/api` (URL của backend).
 5. Chạy lại Github Actions để Vite đóng gói biến này vào trang tĩnh.
 
+App máy tính không đọc biến này. Đổi địa chỉ trong `frontend/.env.desktop` và `connect-src` của `frontend/src-tauri/tauri.conf.json` rồi phát hành bản mới. Backend luôn cho phép hai origin của app (`tauri://localhost`, `http://tauri.localhost`), không cần thêm vào `CORS_ORIGINS`; máy chủ phải chạy bản có thay đổi này trước khi phát app cho người dùng.
+
 Trang web CodeLens của bạn nay đã hoàn toàn an toàn và sẵn sàng đón người dùng public!
 

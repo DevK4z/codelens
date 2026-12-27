@@ -1,7 +1,8 @@
 import { Play, Loader2, Terminal, Sparkles, Code2, FlaskConical, BookOpen, X, CheckCircle2, AlertTriangle, CircleDashed, ChevronDown, ChevronUp, ListChecks } from 'lucide-react';
-import { SampleSelector } from './components/SampleSelector';
 import { lazy, useCallback, useMemo, useState, useEffect, useRef, type CSSProperties } from 'react';
-import { Header } from './components/Header';
+import { Header, type ConnectionState } from './components/Header';
+import { StartHere } from './components/StartHere';
+import { RUN_KEY } from './utils/shortcuts';
 import { ExerciseItem, EXERCISES } from './data/exercises';
 import { ExerciseStatement } from './components/ExerciseStatement';
 import { CodeEditor } from './components/CodeEditor';
@@ -94,12 +95,13 @@ function App() {
   const [theme, setTheme] = useState<ThemeMode>(() => {
     try {
       const saved = localStorage.getItem('theme');
-      return saved === 'light' ? 'light' : 'dark';
-    } catch { return 'dark'; }
+      if (saved === 'light' || saved === 'dark') return saved;
+    } catch { /* Storage may be blocked. */ }
+    return window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
   });
 
   const [variableRoles, setVariableRoles] = useState<VariableRoleMap>(SAMPLES[0].suggestedRoles);
-  const [backendAvailable, setBackendAvailable] = useState(false);
+  const [connection, setConnection] = useState<ConnectionState>('checking');
 
   const isStale = trace.length > 0 && (code !== traceCode || stdin !== traceStdin);
 
@@ -125,22 +127,19 @@ function App() {
     }
   }, [isStale, isPlaying, togglePlay]);
 
-  useEffect(() => {
-    document.documentElement.className = theme;
-    try { localStorage.setItem('theme', theme); } catch { /* Storage may be blocked. */ }
-  }, [theme]);
+  useEffect(() => { document.documentElement.className = theme; }, [theme]);
 
   const checkConnection = async (): Promise<boolean> => {
     const checkId = ++connectionCheckId.current;
+    setConnection('checking'); setConnectionError(null);
     try {
       await healthCheck();
       if (checkId !== connectionCheckId.current) return false;
-      setBackendAvailable(true);
-      setConnectionError(null);
+      setConnection('online');
       return true;
     } catch (err: any) {
       if (checkId !== connectionCheckId.current) return false;
-      setBackendAvailable(false);
+      setConnection('offline');
       setConnectionError(err.message);
       return false;
     }
@@ -179,6 +178,8 @@ function App() {
 
   // Link sâu từ Lộ trình học: #bai=L7-02 (bài trong ngân hàng bài tập), #bai=P-L7-01[,P-L7-02] (đề luyện tập), #mau=binary-search (bài mẫu).
   // #thi mở phòng thi (trang bắt đầu trong tệp cấu hình Safe Exam Browser).
+  // #lenh=bank: lệnh từ menu của app máy tính khi đang ở trang Lộ trình (src-tauri/src/main.rs).
+  const menuAction = useRef<(id: string) => void>(() => {});
   const selectExercise = useRef<(ex: ExerciseItem) => void>(() => {});
   useEffect(() => { selectExercise.current = handleSelectExercise; }); // bộ nghe hash chỉ gắn một lần nên cần bản mới nhất
   useEffect(() => {
@@ -187,6 +188,12 @@ function App() {
       if (params.has('thi')) {
         window.history.replaceState(null, '', window.location.pathname + window.location.search);
         setIsExamOpen(true);
+        return;
+      }
+      const lenh = params.get('lenh');
+      if (lenh) {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        menuAction.current(lenh);
         return;
       }
       const bai = params.get('bai'), mau = params.get('mau');
@@ -213,7 +220,11 @@ function App() {
   // Xem trước bài mẫu thì tải sẵn bản ghi, để nhấn "Thử mẫu riêng" là có ngay.
   useEffect(() => { if (previewSample && SAMPLES.some(x => x.id === previewSample.id)) loadDemoTraces().catch(() => {}); }, [previewSample]);
 
-  const toggleTheme = () => setTheme(prev => prev === 'dark' ? 'light' : 'dark');
+  const toggleTheme = () => {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    setTheme(next);
+    try { localStorage.setItem('theme', next); } catch { /* Storage may be blocked. */ } // trang Lộ trình đọc lựa chọn này
+  };
 
   /** Cất code của bài đang mở rồi mở code riêng của bài kia (null: code tự do). */
   const openWorkspace = (ex: ExerciseItem | null) => {
@@ -376,7 +387,7 @@ function App() {
 
       setIsDemo(false);
       connectionCheckId.current += 1;
-      setBackendAvailable(true);
+      setConnection('online');
       setConnectionError(null);
       setTrace(prepareTrace(response.trace, code));
       setTraceCode(code);
@@ -431,12 +442,31 @@ function App() {
     const shortcut = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
         e.preventDefault();
-        if (!e.repeat && !isLoading) void runAction.current();
+        if (!e.repeat && !isLoading && !isExamOpen) void runAction.current();
       }
     };
     window.addEventListener('keydown', shortcut);
     return () => window.removeEventListener('keydown', shortcut);
-  }, [isLoading]);
+  }, [isLoading, isExamOpen]);
+  const openExerciseBank = () => { setBankLoaded(true); setIsExerciseBankOpen(true); };
+  // Menu của app máy tính. Đang làm bài thi thì chỉ còn đổi nền sáng/tối, để không lỡ rời phòng thi.
+  // Gán ngay khi vẽ (như runAction) vì #lenh= được đọc trong effect đầu tiên.
+  menuAction.current = id => {
+    if (id === 'theme') { toggleTheme(); return; }
+    if (hasOpenExam() || isSafeExamBrowser()) return;
+    if (id === 'exam') { setIsExerciseBankOpen(false); setIsExamOpen(true); return; }
+    setIsExamOpen(false);
+    if (id === 'run') { if (!isLoading) void runAction.current(); }
+    else if (id === 'check') { if (!isLoading && !isChecking) startCheck(); }
+    else if (id === 'bank') openExerciseBank();
+    else if (id === 'tutor') { setIsExerciseBankOpen(false); setTutorOpen(open => !open); }
+    else if (id === 'roadmap') window.location.href = './lo-trinh/index.html';
+  };
+  useEffect(() => {
+    const onMenu = (e: Event) => { e.preventDefault(); menuAction.current((e as CustomEvent<string>).detail); };
+    window.addEventListener('codelens:menu', onMenu);
+    return () => window.removeEventListener('codelens:menu', onMenu);
+  }, []);
   const changeMode = (mode: 'run' | 'visualize') => {
     invalidateRun(); setExecutionMode(mode); setTrace([]); setStdout(''); setIsDemo(false);
   };
@@ -513,33 +543,53 @@ function App() {
           onClose={() => setIsExerciseBankOpen(false)}
           onSelect={handleSelectExercise}
           onPreview={previewExercise}
+          currentId={selectedExercise?.id}
         />
       </LazyBoundary>}
       <Header
         theme={theme}
         toggleTheme={toggleTheme}
         onSelectSample={setPreviewSample}
-        onOpenExerciseBank={() => { setBankLoaded(true); setIsExerciseBankOpen(true); }}
+        onOpenExerciseBank={openExerciseBank}
         onOpenExam={() => setIsExamOpen(true)}
         onOpenTutor={() => setTutorOpen(open => !open)}
-        isBackendAvailable={backendAvailable}
+        tutorOpen={tutorOpen}
+        connection={connection}
         onCheckConnection={checkConnection}
-        currentCode={code}
       />
 
-      <div className="workspace-toolbar">
-        <div className="mode-switch" role="group" aria-label="Chế độ chạy">
-          <button aria-pressed={executionMode === 'visualize'} disabled={isLoading} onClick={() => changeMode('visualize')}><Sparkles size={16} />Trực quan hóa</button>
-          <button aria-pressed={executionMode === 'run'} disabled={isLoading} onClick={() => changeMode('run')}><Terminal size={16} />Chạy C++</button>
+      <div className="workbar">
+        <div className="workbar-file">
+          {selectedExercise ? <>
+            <div className="pane-switch" role="tablist" aria-label="Khung bên trái">
+              <button role="tab" aria-selected={showProblem} onClick={() => { setShowProblem(true); setMobilePane('code'); }}><BookOpen size={15} aria-hidden="true" />Đề bài</button>
+              <button role="tab" aria-selected={!showProblem} onClick={() => { setShowProblem(false); setMobilePane('code'); }}><Code2 size={15} aria-hidden="true" />Code</button>
+            </div>
+            <span className="exercise-chip" title={`${selectedExercise.id} ${selectedExercise.title}`}>{selectedExercise.id} {selectedExercise.title}</span>
+          </> : sampleWorkspace ? <span className="sample-pill" title={saveStatus}>
+            <FlaskConical size={15} aria-hidden="true" /><span><span className="sample-pill-label">Đang thử mẫu </span><b>{sampleWorkspace}</b></span>
+            <button onClick={returnToMain}>Quay về code chính</button>
+          </span> : <span className="file-label">Code của tôi</span>}
+          <span role="status" aria-live="polite" className={`save-status save-${saveBadge.tone}`} title={saveStatus}>
+            {saveBadge.icon}<span aria-hidden="true">{saveBadge.text}</span><span className="sr-only">{saveStatus}</span>
+          </span>
         </div>
-        {sampleWorkspace && <span className="sample-pill" title={saveStatus}>
-          <FlaskConical size={14} aria-hidden="true" /><span><span className="sample-pill-label">Vùng thử mẫu: </span><b>{sampleWorkspace}</b></span>
-          <button onClick={returnToMain}>Quay về code chính</button>
-        </span>}
-        <span role="status" aria-live="polite" className={`save-status save-${saveBadge.tone}`} title={saveStatus}>
-          {saveBadge.icon}<span aria-hidden="true">{saveBadge.text}</span><span className="sr-only">{saveStatus}</span>
-        </span>
-        <div className="toolbar-end"><SampleSelector onSelect={setPreviewSample} currentCode={code} /></div>
+        <div className="workbar-run">
+          <select aria-label="Chuẩn C++" value={standard} disabled={isLoading} onChange={e => { invalidateRun(); setStandard(e.target.value as 'gnu++17' | 'gnu++20'); setTrace([]); setStdout(''); }}>
+            <option value="gnu++17">C++17</option><option value="gnu++20">C++20</option>
+          </select>
+          <div className="mode-switch" role="group" aria-label="Chế độ chạy">
+            <button aria-pressed={executionMode === 'visualize'} disabled={isLoading} onClick={() => changeMode('visualize')}><Sparkles size={15} aria-hidden="true" />Trực quan hóa</button>
+            <button aria-pressed={executionMode === 'run'} disabled={isLoading} onClick={() => changeMode('run')}><Terminal size={15} aria-hidden="true" />Chạy C++</button>
+          </div>
+          <button className="check-button" onClick={startCheck} disabled={isLoading || isChecking} title="Sinh test, chấm code, rồi trực quan nếu đúng hoặc hướng dẫn sửa nếu sai">
+            {isChecking ? <Loader2 size={16} className="animate-spin" /> : <ListChecks size={16} />}Kiểm tra
+          </button>
+          <button className="run-button" onClick={handleRun} disabled={isLoading} title={`Chạy (${RUN_KEY})`} aria-label="Chạy">
+            {isLoading ? <Loader2 size={16} className="animate-spin" /> : <Play size={15} fill="currentColor" />}
+            {isLoading ? 'Đang chạy…' : 'Chạy'}
+          </button>
+        </div>
       </div>
       {(connectionError || error) && (
         <div role="alert" className="p-3 bg-red-500/15 border-l-4 border-red-500 text-[var(--text-primary)] flex items-center justify-between text-sm">
@@ -568,38 +618,21 @@ function App() {
 
       <div className="workspace-grid" data-pane={mobilePane} style={{ '--split': `${split}%` } as CSSProperties}>
         <div className="editor-pane workspace-pane">
-          <div className="editor-toolbar">
-            {selectedExercise ? <div className="pane-switch" role="tablist" aria-label="Khung bên trái">
-              <button role="tab" aria-selected={showProblem} onClick={() => setShowProblem(true)}><BookOpen size={15} aria-hidden="true" />Đề bài</button>
-              <button role="tab" aria-selected={!showProblem} onClick={() => setShowProblem(false)}><Code2 size={15} aria-hidden="true" />Code</button>
-            </div> : <span className="file-label"><Code2 size={16} />{sampleWorkspace ? 'Mẫu đang thử.cpp' : 'Code của tôi.cpp'}</span>}
-            {selectedExercise && <span className="exercise-chip" title={`[${selectedExercise.id}] ${selectedExercise.title}`}>{selectedExercise.id}</span>}
-            <select aria-label="Chuẩn C++" value={standard} disabled={isLoading} onChange={e => { invalidateRun(); setStandard(e.target.value as 'gnu++17' | 'gnu++20'); setTrace([]); setStdout(''); }}>
-              <option value="gnu++17">GNU++17</option><option value="gnu++20">GNU++20</option>
-            </select>
-            <button className="check-button" onClick={startCheck} disabled={isLoading || isChecking} title="Sinh test, chấm code, rồi trực quan nếu đúng hoặc hướng dẫn sửa nếu sai">
-              {isChecking ? <Loader2 size={16} className="animate-spin" /> : <ListChecks size={16} />}Kiểm tra
-            </button>
-            <button className="run-button" onClick={handleRun} disabled={isLoading} title="Chạy (Ctrl + Enter)" aria-label="Chạy">
-              {isLoading ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}
-              {isLoading ? 'Đang chạy…' : 'Chạy'}
-            </button>
-          </div>
           {selectedExercise && <div className="problem-pane" role="tabpanel" aria-label="Đề bài" hidden={!showProblem}>
             <div className="problem-head">
-              <h2>[{selectedExercise.id}] {selectedExercise.title}</h2>
+              <h2>{selectedExercise.title}</h2>
               <button onClick={() => openWorkspace(null)} className="icon-button" aria-label="Ẩn đề bài" title="Bỏ chọn bài tập, quay về code tự do"><X size={16} /></button>
             </div>
             <ExerciseStatement key={selectedExercise.id} exercise={selectedExercise} onUseInput={value => { editInput(value); setShowProblem(false); }} />
             <div className="problem-actions">
               {selectedExercise.hints && selectedExercise.hints.length > 0 && (
-                <button onClick={() => setShowHints(!showHints)} aria-expanded={showHints}>💡 {showHints ? 'Ẩn gợi ý' : `Xem gợi ý (${selectedExercise.hints.length})`}</button>
+                <button onClick={() => setShowHints(!showHints)} aria-expanded={showHints}>{showHints ? 'Ẩn gợi ý' : `Xem gợi ý (${selectedExercise.hints.length})`}</button>
               )}
-              {EXERCISE_SOLUTIONS[selectedExercise.id] && <button onClick={() => previewExercise(selectedExercise)}>📜 Xem code mẫu</button>}
+              {EXERCISE_SOLUTIONS[selectedExercise.id] && <button onClick={() => previewExercise(selectedExercise)}>Xem code mẫu</button>}
               <button className="problem-go" onClick={() => setShowProblem(false)}><Code2 size={15} aria-hidden="true" />Viết code</button>
             </div>
             {showHints && selectedExercise.hints && selectedExercise.hints.length > 0 && (
-              <div className="pl-4 border-l-2 border-[var(--accent)] text-xs text-[var(--text-primary)] flex flex-col gap-2">
+              <div className="p-3 rounded-lg bg-[var(--bg-panel)] text-[13px] leading-relaxed flex flex-col gap-2">
                 {selectedExercise.hints.map((hint, i) => <p key={i}><strong>Gợi ý {i + 1}:</strong> {hint}</p>)}
               </div>
             )}
@@ -631,10 +664,11 @@ function App() {
 
         <div className="result-pane workspace-pane">
           {executionMode === 'run' ? <section className="native-output" aria-label="Kết quả chạy C++">
-            <div className="panel-heading"><Terminal size={17} /><h2>Kết quả chương trình</h2><span>{nativeResult ? (nativeResult.success ? 'Hoàn tất' : 'Có lỗi') : 'Sẵn sàng'}</span></div>
-            {nativeResult ? <div className="output-body"><p className="eyebrow">STDOUT</p><pre>{nativeResult.stdout || '(Không có đầu ra)'}</pre>{nativeResult.stderr && <><p className="eyebrow mt-6">STDERR</p><pre>{nativeResult.stderr}</pre></>}</div> : <div className="empty-workspace">
-              <div className="empty-icon"><Terminal size={30} /></div><p className="eyebrow">TỪ Ý TƯỞNG ĐẾN KẾT QUẢ</p><h2>Thử nghiệm ý tưởng của bạn</h2><p>Viết code, nhập dữ liệu và nhấn Chạy.<br />Kết quả sẽ xuất hiện tại đây.</p><kbd>Ctrl + Enter</kbd>
-            </div>}
+            <div className="panel-heading"><h2>Kết quả chương trình</h2>{nativeResult && <span className={nativeResult.success ? 'is-done' : 'is-failed'}>{nativeResult.success ? 'Chạy xong' : 'Có lỗi'}</span>}</div>
+            {nativeResult ? <div className="output-body"><pre>{nativeResult.stdout || '(Không có đầu ra)'}</pre>{nativeResult.stderr && <><h3>Lỗi và cảnh báo (stderr)</h3><pre>{nativeResult.stderr}</pre></>}</div>
+              : <StartHere title={isLoading ? 'Đang chạy chương trình…' : 'Kết quả sẽ hiện ở đây'} onSelectSample={isLoading ? undefined : setPreviewSample}>
+                {isLoading ? 'Máy chủ đang biên dịch và chạy code của bạn.' : <>Nhấn Chạy hoặc <kbd>{RUN_KEY}</kbd> để biên dịch và xem đầu ra. Muốn xem code đi từng dòng thì chuyển sang Trực quan hóa, hoặc mở một bài mẫu.</>}
+              </StartHere>}
           </section> : <>
           {checkRequest > 0 && <LazyBoundary what="bảng kiểm tra" onClose={() => setCheckRequest(0)}><CheckPanel
             request={checkRequest} code={code} stdin={stdin} standard={standard} exercise={selectedExercise}
@@ -655,13 +689,14 @@ function App() {
               facts={facts}
               hoverName={hoverName}
               onHoverName={setHoverName}
+              onSelectSample={setPreviewSample}
               focusMode={focusMode}
               onToggleFocus={() => setVizFocus(on => !on)}
             />
           </div>
           {currentEvent && !isStale && <div className={`step-explanation ${explainOpen ? 'is-open' : ''}`} aria-live="polite">
             <div className="step-explanation-head">
-              <strong>{currentEvent.event === 'stdout' && currentEvent.callStack.length === 0 ? 'Đầu ra cuối bản ghi' : `Dòng ${currentEvent.line}`} · Bước {currentStep + 1}/{totalSteps}</strong>
+              <span className="step-line">{currentEvent.event === 'stdout' && currentEvent.callStack.length === 0 ? <b>Đầu ra cuối bản ghi</b> : <><b>Dòng {currentEvent.line}</b><code>{traceCode.split('\n')[currentEvent.line - 1]?.trim()}</code></>}</span>
               {currentStep === totalSteps - 1 && <span className="text-xs text-[var(--accent)]">Đã đến cuối bản ghi{runtimeError ? ' — chương trình có lỗi, xem thông báo phía trên.' : '.'}</span>}
               <button className="viz-tool ml-auto" aria-expanded={explainOpen} onClick={() => setExplainChoice(explainOpen ? 'closed' : 'open')}>
                 {explainOpen ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronUp size={14} aria-hidden="true" />}{explainOpen ? 'Thu gọn giải thích' : 'Mở giải thích'}

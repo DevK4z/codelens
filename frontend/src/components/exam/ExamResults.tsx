@@ -43,16 +43,16 @@ export function ResultsView({ session, busy, error, onRegrade, onRetake, onNew, 
         )}
       </header>
       {isDoubtful(session.notes) && (
-        <p role="alert" className="p-3 rounded bg-red-500/15 text-red-500 text-sm flex items-center gap-2">
+        <p role="alert" className="p-3 rounded-lg bg-red-500/15 text-red-500 text-sm flex items-center gap-2">
           <ShieldAlert size={16} className="shrink-0" /> Kết quả chưa được xác minh: {session.notes.map(f => FLAG_TEXT[f]).join('; ')}.
         </p>
       )}
-      {startError && <p role="alert" className="p-3 rounded bg-red-500/15 text-red-500 text-sm">{startError}</p>}
+      {startError && <p role="alert" className="p-3 rounded-lg bg-red-500/15 text-red-500 text-sm">{startError}</p>}
       {busy && <p className="flex items-center gap-2 text-sm"><LoaderCircle className="animate-spin" size={16} /> {busy}</p>}
       {error && !busy && (
-        <div role="alert" className="p-3 rounded bg-red-500/15 text-sm flex flex-wrap items-center justify-between gap-3">
+        <div role="alert" className="p-3 rounded-lg bg-red-500/15 text-sm flex flex-wrap items-center justify-between gap-3">
           <span>Bài đã nộp và được giữ ở máy chủ, nhưng chưa chấm xong: {error}</span>
-          <button onClick={onRegrade} className="px-3 py-1 rounded bg-red-500 text-white">Chấm lại</button>
+          <button onClick={onRegrade} className="px-3 py-1 rounded-lg bg-red-500 text-white">Chấm lại</button>
         </div>
       )}
       {result?.certificate && <CertificateCard certificate={result.certificate} />}
@@ -86,13 +86,13 @@ export function ResultsView({ session, busy, error, onRegrade, onRetake, onNew, 
       )}
 
       <div className="flex flex-wrap gap-3">
-        <button onClick={onRetake} disabled={!!busy} className="flex items-center gap-2 px-4 py-2 rounded border border-[var(--accent)] text-[var(--accent)] disabled:opacity-50">
+        <button onClick={onRetake} disabled={!!busy} className="flex items-center gap-2 px-4 py-2 rounded-lg border border-[var(--accent)] text-[var(--accent)] disabled:opacity-50">
           <RotateCcw size={16} /> Làm lại đề này
         </button>
-        <button onClick={onNew} disabled={!!busy} className="flex items-center gap-2 px-4 py-2 rounded bg-[var(--accent)] text-white disabled:opacity-50">
+        <button onClick={onNew} disabled={!!busy} className="flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--solid)] text-[var(--on-solid)] disabled:opacity-50">
           <Dices size={16} /> Tạo đề mới / chọn đề khác
         </button>
-        <button onClick={onExit} disabled={!!busy} className="px-4 py-2 rounded border border-[var(--border)] disabled:opacity-50">Quay về CodeLens</button>
+        <button onClick={onExit} disabled={!!busy} className="px-4 py-2 rounded-lg border border-[var(--border)] disabled:opacity-50">Quay về CodeLens</button>
         {IN_SEB && !busy && <SebQuitLink />}
       </div>
     </div>

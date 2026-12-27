@@ -18,7 +18,7 @@ export function TraceSummary({ trace, facts }: { trace: TraceEvent[]; facts?: St
       {summary.frequentLines.length > 0 && <p>Các dòng được ghi nhận nhiều nhất: {summary.frequentLines.map(([line, count]) => `dòng ${line}: ${count} lần`).join('; ')}.</p>}
       <p>Bản ghi giữ các lần lặp kể cả khi biến hiển thị chưa đổi. Nếu có thông báo giới hạn hoặc lỗi, đây chỉ là phần đã thu thập.</p>
       {facts && facts.length > 1 && <div className="pt-2 border-t border-[var(--border)]">
-        <p className="font-semibold text-[var(--text-primary)] mb-1">Chấm màu dưới thanh bước</p>
+        <p className="font-semibold text-[var(--text-primary)] mb-1">Chấm màu trên thanh bước</p>
         <TimelineLegend facts={facts} />
       </div>}
     </div>

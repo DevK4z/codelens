@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Play, Pause, SkipBack, SkipForward, RotateCcw, Loader2, Redo2 } from 'lucide-react';
+import type { CSSProperties } from 'react';
 import { TimelineMarks } from './TimelineMarks';
 import type { StepFacts } from '../engine/traceFacts';
 
@@ -59,6 +60,7 @@ export function ControlBar({
       </span>
 
       <div className="control-timeline">
+        {hasTrace && <TimelineMarks facts={facts} legend={false} />}
         <input
           aria-label="Bước thực thi"
           type="range"
@@ -67,9 +69,9 @@ export function ControlBar({
           value={currentStep}
           onChange={(e) => onSeek(parseInt(e.target.value))}
           disabled={!hasTrace}
-          className="w-full cursor-pointer accent-[var(--accent)]"
+          className="run-line"
+          style={{ '--at': `${hasTrace && totalSteps > 1 ? currentStep / (totalSteps - 1) * 100 : 0}%` } as CSSProperties}
         />
-        {hasTrace && <TimelineMarks facts={facts} legend={false} />}
       </div>
 
       <label className="control-speed" title="Tốc độ phát">

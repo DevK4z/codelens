@@ -80,6 +80,7 @@ export function ExamLobby({ initialDraft, onStart, onExit, startError, history, 
 }) {
   const [prefs, setPrefs] = useState<BuilderPrefs>(() => loadPrefs());
   const [reviewId, setReviewId] = useState<string | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);   // app máy tính không có hộp thoại window.confirm
   const [draft, setDraft] = useState<ExamSpec | null>(initialDraft);
   const draftExam = useMemo(() => (draft ? outlineExam(draft) : null), [draft]);
 
@@ -128,13 +129,13 @@ export function ExamLobby({ initialDraft, onStart, onExit, startError, history, 
   }, [history]);
 
   const card = 'rounded-lg border border-[var(--border)] bg-[var(--bg-panel)] p-5 flex flex-col gap-4';
-  const input = 'w-24 px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--bg-primary)]';
+  const input = 'w-24 px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-primary)]';
 
   return (
     <div className="max-w-5xl w-full mx-auto p-4 md:p-8 flex flex-col gap-6">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-2xl font-bold flex items-center gap-2"><ClipboardList className="text-[var(--accent)]" /> Làm bài thi</h2>
-        <button onClick={onExit} className="flex items-center gap-1 px-3 py-2 rounded border border-[var(--border)] hover:bg-[var(--bg-secondary)] text-sm">
+        <button onClick={onExit} className="flex items-center gap-1 px-3 py-2 rounded-lg border border-[var(--border)] hover:bg-[var(--bg-secondary)] text-sm">
           <ArrowLeft size={16} /> Quay về CodeLens
         </button>
       </div>
@@ -142,12 +143,12 @@ export function ExamLobby({ initialDraft, onStart, onExit, startError, history, 
       {IN_SEB && <SebNotice />}
 
       {/* Nút Bắt đầu nằm xa phía dưới: cuộn tới lý do chưa bắt đầu được. */}
-      {startError && <p role="alert" ref={el => el?.scrollIntoView?.({ block: 'center' })} className="p-3 rounded bg-red-500/15 text-red-500 text-sm">{startError}</p>}
+      {startError && <p role="alert" ref={el => el?.scrollIntoView?.({ block: 'center' })} className="p-3 rounded-lg bg-red-500/15 text-red-500 text-sm">{startError}</p>}
 
       <label className="flex flex-col gap-1 text-sm">
         <span className="font-medium">Họ tên hoặc mã số thí sinh <span className="font-normal text-[var(--text-secondary)]">(không bắt buộc; in mờ trên màn hình thi và ghi trong mã xác nhận)</span></span>
         <input type="text" value={prefs.candidate} maxLength={60} onChange={e => save({ candidate: e.target.value })} autoComplete="off"
-          className="max-w-md px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--bg-primary)]" />
+          className="max-w-md px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-primary)]" />
       </label>
 
       {/* ---- Tạo đề theo chương ---- */}
@@ -164,7 +165,7 @@ export function ExamLobby({ initialDraft, onStart, onExit, startError, history, 
           </div>
           {CHAPTER_SECTIONS.map(section => (
             <div key={section.label} className="flex flex-col gap-1.5">
-              <p className="text-xs font-medium uppercase tracking-wide text-[var(--text-secondary)]">{section.label}</p>
+              <p className="text-sm font-semibold">{section.label}</p>
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
                 {section.chapters.map(c => {
                   const on = prefs.chapters.includes(c.id);
@@ -172,7 +173,7 @@ export function ExamLobby({ initialDraft, onStart, onExit, startError, history, 
                   const matched = levels.length ? availableProblems([c.id], levels) : 0;
                   const theory = availableQuestions([c.id]);
                   return (
-                    <label key={c.id} className={`flex items-start gap-2 p-2.5 rounded border cursor-pointer text-sm ${on ? 'border-[var(--accent)] bg-[var(--accent)]/10' : 'border-[var(--border)] hover:bg-[var(--bg-secondary)]'}`}>
+                    <label key={c.id} className={`flex items-start gap-2 p-2.5 rounded-lg border cursor-pointer text-sm ${on ? 'border-[var(--accent)] bg-[var(--accent)]/10' : 'border-[var(--border)] hover:bg-[var(--bg-secondary)]'}`}>
                       <input type="checkbox" checked={on} onChange={() => toggleChapter(c.id)} className="mt-0.5 accent-[var(--accent)]" />
                       <span className="flex flex-col">
                         <span><strong>{c.id}</strong> · {c.title}</span>
@@ -231,7 +232,7 @@ export function ExamLobby({ initialDraft, onStart, onExit, startError, history, 
             { v: true, title: 'Thi có giám sát', desc: 'Máy chủ bốc đề, giữ đồng hồ và chấm. Toàn màn hình, tính vi phạm, cấm dán code, có mã xác nhận kết quả.', icon: <ShieldAlert size={16} /> },
             { v: false, title: 'Luyện tập', desc: 'Không giám sát, không tính vi phạm — vẫn có giờ và chấm test ẩn khi nộp.', icon: <BookOpen size={16} /> },
           ].map(m => (
-            <label key={m.title} className={`flex-1 flex items-start gap-2 p-3 rounded border cursor-pointer ${prefs.proctored === m.v ? 'border-[var(--accent)] bg-[var(--accent)]/10' : 'border-[var(--border)]'}`}>
+            <label key={m.title} className={`flex-1 flex items-start gap-2 p-3 rounded-lg border cursor-pointer ${prefs.proctored === m.v ? 'border-[var(--accent)] bg-[var(--accent)]/10' : 'border-[var(--border)]'}`}>
               <input type="radio" name="exam-mode" checked={prefs.proctored === m.v} onChange={() => change({ proctored: m.v })} className="mt-0.5 accent-[var(--accent)]" />
               <span className="flex flex-col"><span className="font-medium flex items-center gap-1">{m.icon} {m.title}</span>
                 <span className="text-xs text-[var(--text-secondary)]">{m.desc}</span></span>
@@ -243,7 +244,7 @@ export function ExamLobby({ initialDraft, onStart, onExit, startError, history, 
           <label className="flex flex-wrap items-center gap-2 text-sm">
             <ShieldAlert size={16} className="text-yellow-500" /> Tự động nộp bài khi vi phạm
             <select value={prefs.maxViolations} onChange={e => change({ maxViolations: Number(e.target.value) })}
-              className="px-2 py-1 rounded border border-[var(--border)] bg-[var(--bg-primary)]">
+              className="px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--bg-primary)]">
               {VIOLATION_CHOICES.map(n => <option key={n} value={n}>{n === 1 ? '1 lần (nghiêm ngặt nhất)' : `${n} lần`}</option>)}
             </select>
           </label>
@@ -251,7 +252,7 @@ export function ExamLobby({ initialDraft, onStart, onExit, startError, history, 
 
         <div className="flex flex-wrap items-center gap-3">
           <button onClick={generate} disabled={!canGenerate}
-            className="flex items-center gap-2 px-4 py-2 rounded bg-[var(--accent)] text-white font-medium hover:opacity-90 disabled:opacity-40">
+            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--solid)] text-[var(--on-solid)] font-medium hover:opacity-90 disabled:opacity-40">
             <Dices size={16} /> {draft && !draft.proctored ? 'Đổi đề khác' : 'Tạo đề'}
           </button>
           {!canGenerate && (
@@ -295,7 +296,7 @@ export function ExamLobby({ initialDraft, onStart, onExit, startError, history, 
               <p className="text-xs text-orange-500">Các chương và độ khó đã chọn chỉ có {availQ} câu lý thuyết.</p>
             )}
             {draftExam.proctored && <ProctorRules maxViolations={draftExam.maxViolations} />}
-            <button onClick={() => begin(draft)} className="self-start flex items-center gap-2 px-4 py-2 rounded bg-green-600 text-white font-medium hover:bg-green-700">
+            <button onClick={() => begin(draft)} className="self-start flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--go-solid)] text-[var(--on-go)] font-semibold hover:opacity-90">
               {draftExam.proctored ? <><Maximize size={16} /> Bắt đầu{IN_SEB ? '' : ' (toàn màn hình)'}</> : <><Play size={16} /> Bắt đầu luyện tập</>}
             </button>
           </div>
@@ -316,7 +317,7 @@ export function ExamLobby({ initialDraft, onStart, onExit, startError, history, 
                 <span>Chương {ex.chapters.join(', ')}</span>
               </div>
               <button onClick={() => { const preset = PRESET_SPECS.find(s => s.id === ex.id); if (preset) begin(preset); }}
-                className="mt-1 flex items-center justify-center gap-2 px-4 py-2 rounded bg-[var(--accent)] text-white font-medium hover:opacity-90">
+                className="mt-1 flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[var(--solid)] text-[var(--on-solid)] font-medium hover:opacity-90">
                 <Maximize size={16} /> Bắt đầu{IN_SEB ? '' : ' (toàn màn hình)'}
               </button>
             </article>
@@ -330,10 +331,18 @@ export function ExamLobby({ initialDraft, onStart, onExit, startError, history, 
         <section className={card} aria-label="Lịch sử làm bài">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-lg font-semibold flex items-center gap-2"><History size={18} /> Lịch sử làm bài</h3>
-            <button onClick={() => { if (window.confirm('Xóa toàn bộ lịch sử làm bài?')) onClearHistory(); }}
-              className="flex items-center gap-1 text-xs px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--bg-secondary)]">
-              <Trash2 size={14} /> Xóa lịch sử
-            </button>
+            {confirmClear ? (
+              <div role="alertdialog" aria-label="Xóa toàn bộ lịch sử làm bài?" className="flex flex-wrap items-center justify-end gap-2 text-xs">
+                <span>Xóa toàn bộ lịch sử? Không lấy lại được.</span>
+                <button autoFocus onClick={() => setConfirmClear(false)} className="px-2 py-1 rounded-lg border border-[var(--border)] hover:bg-[var(--bg-secondary)]">Giữ lại</button>
+                <button onClick={() => { setConfirmClear(false); onClearHistory(); }} className="px-2 py-1 rounded-lg bg-red-600 text-white font-semibold">Xóa hết</button>
+              </div>
+            ) : (
+              <button onClick={() => setConfirmClear(true)}
+                className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg border border-[var(--border)] hover:bg-[var(--bg-secondary)]">
+                <Trash2 size={14} /> Xóa lịch sử
+              </button>
+            )}
           </div>
           {chapterStats.length > 0 && (
             <div className="flex flex-col gap-1.5">
@@ -357,10 +366,10 @@ export function ExamLobby({ initialDraft, onStart, onExit, startError, history, 
                     <td className="py-1.5 pr-3 whitespace-nowrap">{formatClock(h.durationMs)}</td>
                     <td className="py-1.5 text-right whitespace-nowrap">
                       <button onClick={() => setReviewId(reviewId === h.id ? null : h.id)} aria-expanded={reviewId === h.id}
-                        className="inline-flex items-center gap-1 text-xs px-2 py-1 mr-1.5 rounded border border-[var(--accent)] text-[var(--accent)] hover:bg-[var(--accent)]/10">
+                        className="inline-flex items-center gap-1 text-xs px-2 py-1 mr-1.5 rounded-lg border border-[var(--accent)] text-[var(--accent)] hover:bg-[var(--accent)]/10">
                         <Eye size={12} /> {reviewId === h.id ? 'Đóng' : 'Xem lại'}
                       </button>
-                      <button onClick={() => begin(retakeSpec(h.spec))} title={retakeSpec(h.spec).proctored ? undefined : 'Đề đã xem đáp án nên chỉ làm lại ở chế độ luyện tập'} className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--bg-secondary)]">
+                      <button onClick={() => begin(retakeSpec(h.spec))} title={retakeSpec(h.spec).proctored ? undefined : 'Đề đã xem đáp án nên chỉ làm lại ở chế độ luyện tập'} className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-lg border border-[var(--border)] hover:bg-[var(--bg-secondary)]">
                         <RotateCcw size={12} /> Làm lại
                       </button>
                     </td>

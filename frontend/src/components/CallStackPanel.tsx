@@ -20,7 +20,7 @@ export function CallStackPanel({ event, trace = [], step = 0, code = '', selecte
   return (
     <div className="overflow-auto h-full p-0">
       <table className="w-full text-sm text-left">
-        <thead className="text-xs uppercase bg-[var(--bg-secondary)] sticky top-0 border-b border-[var(--border)] shadow-sm">
+        <thead className="text-xs bg-[var(--bg-panel)] text-[var(--text-secondary)] sticky top-0 border-b border-[var(--border)]">
           <tr>
             <th className="px-4 py-2 font-medium">Hàm</th>
             <th className="px-4 py-2 font-medium">Tham số</th>
@@ -37,7 +37,7 @@ export function CallStackPanel({ event, trace = [], step = 0, code = '', selecte
                 <td className="px-4 py-2 font-mono font-medium">
                   <button className="flex items-center gap-2 text-left" aria-expanded={open} onClick={() => onSelect?.(open ? null : index)} title="Xem biến của lời gọi này và dòng nó đang dừng">
                     <span aria-hidden="true" className="text-[var(--text-secondary)]">{open ? '▾' : '▸'}</span>{frame.func}
-                    {isTop && <span className="px-1.5 py-0.5 rounded text-[10px] bg-[#6557d9] text-white">HIỆN TẠI</span>}
+                    {isTop && <span className="px-1.5 py-0.5 rounded text-[10px] bg-[var(--go-solid)] text-[var(--on-go)] font-semibold">hiện tại</span>}
                   </button>
                 </td>
                 <td className="px-4 py-2 font-mono text-[var(--text-secondary)]">

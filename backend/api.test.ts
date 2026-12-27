@@ -98,6 +98,13 @@ test('CORS lets the Pages frontend read Location and Retry-After', async () => {
   assert.match(exposed, /retry-after/);
 });
 
+test('CORS lets the desktop app in, whatever CORS_ORIGINS says, and nobody else', async () => {
+  const allowed = async (origin: string) => (await submit(valid, { ...json, Origin: origin })).headers.get('access-control-allow-origin');
+  assert.equal(await allowed('tauri://localhost'), 'tauri://localhost');
+  assert.equal(await allowed('http://tauri.localhost'), 'http://tauri.localhost');
+  assert.equal(await allowed('https://evil.example'), null);
+});
+
 test('deprecated /api/execute and /api/health keep the old shapes and point to v1', async () => {
   const res = await fetch(`${base}/api/execute`, { method: 'POST', headers: json, body: JSON.stringify(valid) });
   assert.equal(res.status, 200);

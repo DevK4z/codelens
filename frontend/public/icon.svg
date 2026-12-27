@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill="none">
+  <!-- Lề 100 px theo khung biểu tượng của macOS. -->
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="#111418"/>
+  <path d="M100 722h152a92 92 0 0 0 65-27l98-98" stroke="#3fd398" stroke-width="84"/>
+  <circle cx="556" cy="456" r="198" stroke="#eef0f3" stroke-width="84"/>
+  <circle cx="556" cy="456" r="62" fill="#3fd398"/>
+</svg>

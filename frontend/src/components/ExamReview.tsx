@@ -78,7 +78,7 @@ function ReviewCard({ index, item }: { index: number; item: ReviewItem }) {
               <div className="flex rounded border border-[var(--border)] overflow-hidden text-xs" role="group" aria-label="Ngôn ngữ của lời giải">
                 {(['cpp', 'python'] as const).map(lang => (
                   <button key={lang} onClick={() => setSolutionLang(lang)} aria-pressed={shownLang === lang}
-                    className={`px-2.5 py-1 ${shownLang === lang ? 'bg-[var(--accent)] text-white' : 'hover:bg-[var(--bg-secondary)]'}`}>
+                    className={`px-2.5 py-1 ${shownLang === lang ? 'bg-[var(--solid)] text-[var(--on-solid)]' : 'hover:bg-[var(--bg-secondary)]'}`}>
                     {lang === 'cpp' ? 'C++' : 'Python'}
                   </button>
                 ))}

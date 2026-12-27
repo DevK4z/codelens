@@ -12,11 +12,11 @@ export function StepStatePanel({event, previous, code = ''}: {event: TraceEvent;
       <strong>{frame?.func || 'Trạng thái chương trình'}</strong>
       <span className="text-[var(--text-secondary)]">{event.detail?.startsWith('GCC/GDB:') ? 'Trước dòng ' : 'Dòng '}{event.line}</span>
     </div>
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2">
-      {values.slice(0,12).map(v => <div key={v.name} data-var={v.name} className={`min-w-0 rounded border p-2 ${v.changed ? 'border-orange-400 bg-orange-500/10' : 'border-[var(--border)] bg-[var(--bg-panel)]'}`}>
+    <div className="flex flex-wrap gap-2">
+      {values.slice(0,12).map(v => <div key={v.name} data-var={v.name} className={`min-w-[84px] max-w-full rounded-lg px-3 py-1.5 ${v.changed ? 'bg-orange-500/15 ring-1 ring-inset ring-orange-500' : 'bg-[var(--bg-panel)]'}`}>
         <div className="text-xs text-[var(--text-secondary)] font-mono break-all">{v.name}</div>
-        <div className="font-mono text-sm break-words mt-1" title={JSON.stringify(v.value)}>
-          {v.changed && <span className="text-[var(--text-secondary)]">{formatObserved(v.before)} → </span>}{formatObserved(v.value)}
+        <div className="font-mono text-[15px] font-semibold break-words" title={JSON.stringify(v.value)}>
+          {v.changed && <span className="font-normal text-[var(--text-secondary)]">{formatObserved(v.before)} → </span>}{formatObserved(v.value)}
         </div>
       </div>)}
     </div>

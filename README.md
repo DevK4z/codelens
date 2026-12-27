@@ -13,6 +13,7 @@ CodeLens kết hợp trình soạn thảo, dữ liệu đầu vào, bản ghi th
 - [Tính năng](#tính-năng)
 - [Cách hoạt động](#cách-hoạt-động)
 - [Chạy trên máy cá nhân](#chạy-trên-máy-cá-nhân)
+- [App máy tính](#app-máy-tính)
 - [Sử dụng CodeLens](#sử-dụng-codelens)
 - [STDIN và STDOUT](#stdin-và-stdout)
 - [AI hỗ trợ học thuật toán](#ai-hỗ-trợ-học-thuật-toán)
@@ -27,7 +28,7 @@ CodeLens kết hợp trình soạn thảo, dữ liệu đầu vào, bản ghi th
 
 | Thành phần | Chức năng trong mã nguồn |
 | --- | --- |
-| Trình soạn thảo Monaco | Viết C++, tô màu cú pháp và đánh dấu dòng đang xem |
+| Trình soạn thảo Monaco | Viết C++, tô màu cú pháp và đánh dấu dòng đang xem; đóng gói cùng trang, không tải từ CDN |
 | STDIN | Nhập dữ liệu đầu vào trước khi chạy |
 | Execution trace | Ghi trạng thái thực thi từ chương trình được chèn mã theo dõi |
 | Kiểm tra bằng test | Sinh test, chấm code, rồi trực quan nếu đúng hoặc hướng dẫn sửa ngay trên code của bạn nếu sai |
@@ -37,6 +38,8 @@ CodeLens kết hợp trình soạn thảo, dữ liệu đầu vào, bản ghi th
 | Giải thích từng bước | Diễn giải sự kiện bằng các quy tắc trong ứng dụng |
 | Console / stdout | Xem đầu ra chương trình và thông báo lỗi |
 | Bài mẫu | Tổng mảng, tìm kiếm nhị phân, sắp xếp nổi bọt, giai thừa |
+| Ngân hàng bài tập | 104 bài xếp theo chương; tìm theo tên hoặc mã (gõ không dấu cũng được), lọc và đánh dấu bài đã xong |
+| App máy tính | Bản cài cho macOS và Windows, cùng giao diện với trang web, thêm menu và phím tắt |
 | AI giải thích | Tùy chọn: Gemini diễn giải bước hiện tại bằng API key của người dùng |
 
 ## Cách hoạt động
@@ -56,14 +59,16 @@ Frontend sử dụng React, TypeScript, Vite, Tailwind CSS và Monaco Editor. Ba
 | --- | --- |
 | [`frontend/src/components/`](frontend/src/components/) | Editor, console, bảng biến, call stack, trực quan và giải thích |
 | [`frontend/src/engine/`](frontend/src/engine/) | API client, kiểu dữ liệu, giải thích và file tích hợp AI |
-| [`frontend/src/data/`](frontend/src/data/) | Bài mẫu và trace mẫu |
+| [`frontend/src/data/`](frontend/src/data/) | Bài mẫu, trace mẫu, bài tập và tên chương |
+| [`frontend/src/styles/globals.css`](frontend/src/styles/globals.css) | Bảng màu và bố cục chung cho nền sáng, nền tối |
+| [`frontend/src-tauri/`](frontend/src-tauri/) | Vỏ app máy tính (Tauri 2, Rust): cửa sổ, menu, chính sách bảo mật |
 | [`backend/src/engine/`](backend/src/engine/) | Lexer, parser và instrumentation |
 | [`backend/src/routes/runs.ts`](backend/src/routes/runs.ts) | Resource `/api/v1/runs`: kiểm tra request, chạy C++, lưu run |
 | [`backend/src/app.ts`](backend/src/app.ts) | Khai báo route, CORS, rate limit và lỗi RFC 9457 |
 | [`backend/src/runner/`](backend/src/runner/) | LocalRunner và DockerRunner |
 | [`runner/`](runner/) | Image/script sandbox được workflow CI build |
 | [`scripts/`](scripts/) | Công cụ kiểm tra cấu hình backend |
-| [`.github/workflows/`](.github/workflows/) | CI và triển khai GitHub Pages |
+| [`.github/workflows/`](.github/workflows/) | CI, triển khai GitHub Pages và dựng app máy tính |
 
 ## Chạy trên máy cá nhân
 
@@ -108,13 +113,54 @@ VITE_API_BASE_URL=http://localhost:3001/api
 
 Khởi động lại Vite sau khi đổi biến môi trường. Không đặt API key hoặc secret trong biến `VITE_*`.
 
+## App máy tính
+
+App dùng chính giao diện của trang web, đóng gói bằng [Tauri 2](https://tauri.app). Phần chạy C++ vẫn ở máy chủ CodeLens nên **app cần mạng**; máy bạn không cần cài GCC hay Docker.
+
+### Cài đặt
+
+Tải bộ cài ở trang [Releases](https://github.com/DevK4z/codelens/releases): `.dmg` cho macOS 12 trở lên (cả Apple silicon và Intel), `.exe` cho Windows 10 trở lên.
+
+Bộ cài chưa ký bằng chứng chỉ trả phí của Apple và Microsoft nên lần mở đầu tiên máy sẽ cảnh báo:
+
+- **macOS**: mở app một lần cho hiện cảnh báo, rồi vào **Cài đặt hệ thống > Quyền riêng tư & Bảo mật** và bấm **Vẫn mở**.
+- **Windows**: ở màn hình SmartScreen, bấm **Thông tin thêm** rồi **Vẫn chạy**.
+
+App chưa tự cập nhật; khi có bản mới, tải bộ cài và cài đè. Code, tiến độ và lịch sử thi của app lưu riêng, không dùng chung với trình duyệt.
+
+| Phím | Lệnh |
+| --- | --- |
+| ⌘ Enter, Ctrl + Enter | Chạy chương trình |
+| ⌘ B, Ctrl + B | Ngân hàng bài tập |
+| ⌘ L, Ctrl + L | Lộ trình học |
+| ⌘ J, Ctrl + J | Trợ lý DSA |
+| ⌘ + / − / 0, Ctrl + / − / 0 | Phóng to, thu nhỏ, cỡ gốc |
+
+Trong lúc làm bài thi, menu **Học** không có tác dụng để tránh lỡ tay rời phòng thi.
+
+### Tự dựng app
+
+Cần [Rust](https://rustup.rs) và [các gói Tauri yêu cầu](https://tauri.app/start/prerequisites/) (macOS chỉ cần Command Line Tools). Từ thư mục `frontend`:
+
+```bash
+npm ci
+npm run app:build
+```
+
+Bộ cài nằm trong `frontend/src-tauri/target/release/bundle/`. Địa chỉ máy chủ lấy từ [`frontend/.env.desktop`](frontend/.env.desktop); nếu đổi, sửa cả `connect-src` trong [`tauri.conf.json`](frontend/src-tauri/tauri.conf.json). Khi phát triển, chạy backend rồi dùng `npm run app:dev`.
+
+Workflow **Desktop app** dựng cả hai hệ điều hành: chạy tay để lấy bộ cài thử ở mục Artifacts, hoặc phát hành như sau:
+
+1. Tăng `version` trong `frontend/package.json` và đưa vào `main`.
+2. Đẩy tag cùng số, ví dụ `app-v1.0.0`. Workflow tạo bản phát hành kèm bộ cài và mã kiểm SHA-256.
+
 ## Sử dụng CodeLens
 
-1. Chọn bài mẫu hoặc nhập mã C++ của bạn.
-2. Nhập dữ liệu vào ô STDIN.
+1. Chọn **Bài mẫu**, mở **Ngân hàng bài tập** hoặc nhập mã C++ của bạn.
+2. Nhập dữ liệu vào ô **Dữ liệu nhập (stdin)**.
 3. Nhấn **Chạy** để yêu cầu backend biên dịch và thực thi.
 4. Dùng **Bước tiếp**, **Bước trước**, **Phát** và timeline để quan sát trace.
-5. Mở **Biến**, **Call Stack**, **Giải thích** hoặc **Console** để xem chi tiết.
+5. Mở **Biến**, **Lời gọi hàm** hoặc **Đầu ra** ở thanh dưới cùng để xem chi tiết; phần giải thích của bước nằm ngay dưới vùng trực quan.
 
 Chọn bài mẫu có thể phát bản ghi có sẵn. Đây không phải bằng chứng backend đang kết nối. Sau khi sửa code hoặc stdin, cần chạy lại để có kết quả tương ứng.
 
@@ -359,6 +405,8 @@ npm test
 npm run build
 ```
 
+Vỏ app máy tính có test riêng: `cargo test` trong `frontend/src-tauri`, chạy sau `npm run build:desktop`.
+
 Phần kiểm tra bằng test cần GCC có `bits/stdc++.h`. Trên macOS, chỉ tới GCC bằng biến `CXX`, ví dụ `CXX=g++-16 npm test`; nếu không, các test cần trình biên dịch sẽ được bỏ qua.
 
 Từ thư mục gốc:
@@ -432,7 +480,7 @@ Script xác thực URL HTTPS, health JSON và CORS cho GET/POST JSON; không g�
 
 ### Chạy C++ / lập trình thi đấu
 
-Chọn **Chạy C++ / thi đấu** và **GNU++17** hoặc **GNU++20** trên thanh công cụ.
+Chọn **Chạy C++** và **C++17** hoặc **C++20** (GNU++17, GNU++20) trên thanh công cụ.
 Code gốc được GCC trong Docker biên dịch trực tiếp, không đi qua parser trực quan hóa.
 Hỗ trợ cú pháp mà GCC/libstdc++ trong image cung cấp, bao gồm `bits/stdc++.h`, macro
 (kể cả `#define int long long` với `signed main()`), template, lambda, structured
