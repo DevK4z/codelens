@@ -80,17 +80,84 @@ export function findIssues(trace: TraceEvent[], code: string, status: { runtimeE
 // Text the program has printed by the end of the run.
 export const finalOutput = (trace: TraceEvent[]) => trace.length ? trace[trace.length - 1].stdout ?? '' : '';
 
-// How deeply loops nest and whether the code halves a range or recurses, for complexity reasoning.
+// How deeply loops nest (including braceless single-statement loops) and whether the code halves a range.
 export function loopShape(code: string): { depth: number; halving: boolean } {
-  const text = code.split(/\r?\n/).map(stripComment).join('\n');
+  const text = code
+    .split(/\r?\n/)
+    .map(stripComment)
+    .join('\n')
+    .replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '""');
+
+  const stack: { kind: 'block' | 'single'; loop: boolean; isIf?: boolean }[] = [];
   let depth = 0, max = 0;
-  const stack: boolean[] = [];
-  const tokens = text.match(/\b(?:for|while)\s*\(|[{}]/g) ?? [];
-  let pendingLoop = false;
-  for (const t of tokens) {
-    if (t === '{') { stack.push(pendingLoop); if (pendingLoop) { depth++; max = Math.max(max, depth); } pendingLoop = false; }
-    else if (t === '}') { if (stack.pop()) depth--; }
-    else { pendingLoop = true; max = Math.max(max, depth + 1); }
+
+  const pushFrame = (kind: 'block' | 'single', loop: boolean, isIf = false) => {
+    stack.push({ kind, loop, isIf });
+    if (loop) { depth++; if (depth > max) max = depth; }
+  };
+  const popSingles = (nextIsElse: boolean) => {
+    while (stack.length && stack[stack.length - 1].kind === 'single') {
+      if (nextIsElse && stack[stack.length - 1].isIf) break;
+      if (stack.pop()!.loop) depth--;
+    }
+  };
+  const skipWs = (pos: number) => { while (pos < text.length && /\s/.test(text[pos])) pos++; return pos; };
+  const skipParens = (pos: number) => {
+    if (text[pos] !== '(') return pos;
+    let level = 0;
+    for (; pos < text.length; pos++) {
+      if (text[pos] === '(') level++;
+      else if (text[pos] === ')' && --level === 0) return pos + 1;
+    }
+    return pos;
+  };
+  const peekWord = (pos: number) => /^[A-Za-z_]\w*/.exec(text.slice(skipWs(pos)))?.[0] ?? '';
+
+  for (let i = 0; i < text.length;) {
+    const ch = text[i];
+    if (/\s/.test(ch)) { i++; continue; }
+    if (ch === '{') { pushFrame('block', false); i++; continue; }
+    if (ch === '}') {
+      while (stack.length && stack[stack.length - 1].kind === 'single') {
+        if (stack.pop()!.loop) depth--;
+      }
+      if (stack.length && stack[stack.length - 1].kind === 'block') {
+        if (stack.pop()!.loop) depth--;
+      }
+      i++;
+      popSingles(peekWord(i) === 'else');
+      continue;
+    }
+    if (ch === ';') {
+      i++;
+      popSingles(peekWord(i) === 'else');
+      continue;
+    }
+    const word = /^[A-Za-z_]\w*/.exec(text.slice(i))?.[0];
+    if (word) {
+      i += word.length;
+      if (word === 'for' || word === 'while' || word === 'if') {
+        const afterCond = skipWs(skipParens(skipWs(i)));
+        if (word === 'while' && text[afterCond] === ';') { i = afterCond + 1; continue; } // do ... while (...);
+        const isLoop = word === 'for' || word === 'while';
+        if (text[afterCond] === '{') { pushFrame('block', isLoop, word === 'if'); i = afterCond + 1; }
+        else { pushFrame('single', isLoop, word === 'if'); i = afterCond; }
+      } else if (word === 'do') {
+        const next = skipWs(i);
+        if (text[next] === '{') { pushFrame('block', true); i = next + 1; }
+        else { pushFrame('single', true); i = next; }
+      } else if (word === 'else') {
+        // Consume the pending single `if` frame (its `else` branch replaces it).
+        if (stack.length && stack[stack.length - 1].kind === 'single' && stack[stack.length - 1].isIf) stack.pop();
+        const next = skipWs(i);
+        if (peekWord(next) === 'if') { i = next; continue; }
+        if (text[next] === '{') { pushFrame('block', false); i = next + 1; }
+        else { pushFrame('single', false); i = next; }
+      }
+      continue;
+    }
+    i++;
   }
+
   return { depth: max, halving: /\bmid\b|\/\s*2\b|>>\s*1/.test(text) };
 }

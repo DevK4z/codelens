@@ -48,3 +48,8 @@ services:
       # at 0.1 CPU a correct Java or Python submission needs seconds per test.
       - key: JUDGE_TOTAL_TIMEOUT_MS
         value: "60000"
+      # Primary OpenRouter AI key (set in Render Dashboard Environment; never committed to git).
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: OPENROUTER_MODEL
+        value: openai/gpt-4.1-mini

@@ -19,7 +19,7 @@
         "worker-src": "'self' blob:",
         "font-src": "'self' data:",
         "img-src": "'self' data: blob:",
-        "connect-src": "'self' ipc: http://ipc.localhost https://codelens-api-tpkh.onrender.com https://generativelanguage.googleapis.com",
+        "connect-src": "'self' ipc: http://ipc.localhost https://codelens-api-tpkh.onrender.com https://openrouter.ai",
         "object-src": "'none'",
         "frame-src": "'none'",
         "base-uri": "'self'",

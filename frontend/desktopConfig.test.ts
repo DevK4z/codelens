@@ -12,6 +12,7 @@ test('the desktop app is allowed to reach the server it is built for, and only o
   const { origin, protocol } = new URL(api);
   assert.equal(protocol, 'https:');
   assert.ok(csp['connect-src'].split(' ').includes(origin), `${origin} chưa có trong connect-src`);
+  assert.ok(csp['connect-src'].split(' ').includes('https://openrouter.ai'), 'https://openrouter.ai chưa có trong connect-src');
 });
 
 test('the desktop app never runs script from elsewhere', () => {

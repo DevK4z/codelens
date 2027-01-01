@@ -1,8 +1,10 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Bot, Send, X } from 'lucide-react';
+import { Bot, Loader2, Send, Sparkles, X } from 'lucide-react';
 import { reply, suggestions, type TutorContext, type TutorMode, type TutorTurn } from '../tutor/tutor';
+import { askTutorWithAI } from '../engine/ai';
+import { API_BASE, getServerAiStatus, subscribeServerAiStatus } from '../engine/api';
 
-interface Message extends TutorTurn { step?: number; chips?: string[] }
+interface Message extends TutorTurn { step?: number; chips?: string[]; source?: 'openrouter' | 'local'; model?: string }
 
 // `code` and **bold** inside a line, rendered as elements (never as HTML).
 function inline(text: string): ReactNode[] {
@@ -30,30 +32,101 @@ function render(text: string): ReactNode[] {
 export function TutorPanel({ context, onClose }: { context: TutorContext; onClose: () => void }) {
   const [mode, setMode] = useState<TutorMode>('hint');
   const [input, setInput] = useState('');
+  const [thinking, setThinking] = useState(false);
+  const [aiStatus, setAiStatus] = useState(getServerAiStatus);
+  useEffect(() => subscribeServerAiStatus(setAiStatus), []);
+
   const [messages, setMessages] = useState<Message[]>(() => [{
     role: 'tutor',
-    text: 'Chào bạn! Mình là trợ lý DSA của CodeLens, chạy ngay trên máy bạn và trả lời dựa trên đúng lần chạy của bạn. Hỏi mình về bước đang xem, một biến, độ phức tạp, lỗi trong code hoặc một khái niệm của học phần nhé.',
+    text: 'Chào bạn! Mình là **Trợ lý DSA** của CodeLens (sử dụng OpenRouter AI). Bạn có thể hỏi về đề bài đang mở, sửa lỗi trên code hiện tại, tối ưu runtime & Big-O, hoặc giải thích từng bước thực thi.',
     chips: suggestions(context, 'hint'),
   }]);
   const end = useRef<HTMLDivElement>(null);
-  useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [messages]);
+  const controller = useRef<AbortController | null>(null);
+  useEffect(() => () => controller.current?.abort(), []);
+  useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [messages, thinking]);
 
-  const ask = (question: string) => {
+  const ask = async (question: string) => {
     const q = question.trim();
-    if (!q) return;
-    const answer = reply(q, context, mode, messages);
-    setMessages(list => [...list,
-      { role: 'user', text: q, step: context.trace.length ? context.step : undefined },
-      { role: 'tutor', text: answer.text, intent: answer.intent === 'unknown' ? undefined : answer.intent, level: answer.level, topic: answer.topic, mode: answer.mode, chips: answer.suggestions }]);
+    if (!q || thinking) return;
+    const stepIdx = context.trace.length ? context.step : undefined;
+    const userTurn: Message = { role: 'user', text: q, step: stepIdx };
+    const nextHistory = [...messages, userTurn];
+    setMessages(nextHistory);
     setInput('');
+
+    const event = context.trace[context.step];
+    const shouldTryAi = Boolean(API_BASE);
+    if (!shouldTryAi) {
+      const local = reply(q, context, mode, messages);
+      setMessages(list => [...list, {
+        role: 'tutor', text: local.text, intent: local.intent === 'unknown' ? undefined : local.intent,
+        level: local.level, topic: local.topic, mode: local.mode, chips: local.suggestions, source: 'local',
+      }]);
+      return;
+    }
+
+    controller.current?.abort();
+    const pending = new AbortController();
+    controller.current = pending;
+    setThinking(true);
+    const timeout = window.setTimeout(() => pending.abort(), 25_000);
+    try {
+      const aiReply = await askTutorWithAI({
+        question: q,
+        mode,
+        code: context.code,
+        history: messages.slice(-8).map(m => ({ role: m.role, text: m.text })),
+        exercise: context.exercise ? { id: context.exercise.id, title: context.exercise.title, statement: context.exercise.statement } : null,
+        stepInfo: event || context.compilationError || context.runtimeError ? {
+          step: event ? context.step + 1 : undefined,
+          totalSteps: context.trace.length || undefined,
+          line: event?.line,
+          variables: event?.variables,
+          stdout: event?.stdout,
+          compilationError: context.compilationError,
+          runtimeError: context.runtimeError,
+        } : undefined,
+      }, pending.signal);
+      if (pending.signal.aborted) return;
+      setMessages(list => [...list, {
+        role: 'tutor',
+        text: aiReply.text,
+        mode,
+        chips: aiReply.suggestions.length ? aiReply.suggestions : suggestions(context, mode, true),
+        source: 'openrouter',
+        model: aiReply.model,
+      }]);
+    } catch (err) {
+      if (pending.signal.aborted) return;
+      const local = reply(q, context, mode, messages);
+      const reason = err instanceof Error && err.message ? err.message : 'OpenRouter tạm chưa phản hồi';
+      setMessages(list => [...list, {
+        role: 'tutor',
+        text: `${local.text}\n\n*(Đang dùng chế độ ngoại tuyến: ${reason})*`,
+        intent: local.intent === 'unknown' ? undefined : local.intent,
+        level: local.level,
+        topic: local.topic,
+        mode: local.mode,
+        chips: local.suggestions,
+        source: 'local',
+      }]);
+    } finally {
+      window.clearTimeout(timeout);
+      if (controller.current === pending) setThinking(false);
+    }
   };
-  const chips = messages[messages.length - 1]?.chips ?? [];
+
+  const chips = !thinking ? (messages[messages.length - 1]?.chips ?? []) : [];
   const event = context.trace[context.step];
 
   return <section className="tutor-panel" aria-label="Trợ lý DSA">
     <header>
       <Bot size={18} aria-hidden="true" />
-      <div><strong>Trợ lý DSA</strong><span>{event ? `Đang xem bước ${context.step + 1} · dòng ${event.line}` : 'Chưa có bản ghi chạy từng bước'}</span></div>
+      <div>
+        <strong>Trợ lý DSA {aiStatus.configured && <span className="ai-tag"><Sparkles size={11} aria-hidden="true" />OpenRouter</span>}</strong>
+        <span>{event ? `Đang xem bước ${context.step + 1} · dòng ${event.line}` : aiStatus.configured ? `AI chính · ${aiStatus.model}` : 'Chế độ hỗ trợ cục bộ'}</span>
+      </div>
       <div className="tutor-mode" role="group" aria-label="Phong cách trả lời">
         <button aria-pressed={mode === 'hint'} onClick={() => setMode('hint')}>Gợi mở</button>
         <button aria-pressed={mode === 'explain'} onClick={() => setMode('explain')}>Giải thích thẳng</button>
@@ -65,12 +138,18 @@ export function TutorPanel({ context, onClose }: { context: TutorContext; onClos
         {m.role === 'user' && m.step !== undefined && <span className="tutor-at">bước {m.step + 1}</span>}
         {m.role === 'user' ? <p>{m.text}</p> : render(m.text)}
       </div>)}
+      {thinking && (
+        <div className="tutor-msg tutor tutor-thinking">
+          <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+          <span>OpenRouter AI đang suy nghĩ…</span>
+        </div>
+      )}
       <div ref={end} />
     </div>
-    {chips.length > 0 && <div className="tutor-chips">{chips.map(c => <button key={c} onClick={() => ask(c)}>{c}</button>)}</div>}
-    <form onSubmit={e => { e.preventDefault(); ask(input); }}>
-      <input aria-label="Câu hỏi cho trợ lý" value={input} onChange={e => setInput(e.target.value)} placeholder="Hỏi về bước này, một biến, một khái niệm…" />
-      <button type="submit" disabled={!input.trim()} aria-label="Gửi"><Send size={16} /></button>
+    {chips.length > 0 && <div className="tutor-chips">{chips.map(c => <button key={c} onClick={() => void ask(c)}>{c}</button>)}</div>}
+    <form onSubmit={e => { e.preventDefault(); void ask(input); }}>
+      <input aria-label="Câu hỏi cho trợ lý" value={input} disabled={thinking} onChange={e => setInput(e.target.value)} placeholder="Hỏi AI về bài này, lỗi code, Big-O…" />
+      <button type="submit" disabled={!input.trim() || thinking} aria-label="Gửi"><Send size={16} /></button>
     </form>
   </section>;
 }

@@ -19,6 +19,8 @@ services:
       EXAM_REVIEW: "${EXAM_REVIEW:-on}"
       SEB_KEYS: "${SEB_KEYS:-}"
       SEB_REQUIRED: "${SEB_REQUIRED:-false}"
+      OPENROUTER_API_KEY: "${OPENROUTER_API_KEY:-}"
+      OPENROUTER_MODEL: "${OPENROUTER_MODEL:-openai/gpt-4.1-mini}"
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:10000/api/v1/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 15s

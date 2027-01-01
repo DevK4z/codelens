@@ -19,7 +19,7 @@ export function apiRunner(standard: Standard, report: Report = () => {}): Runner
 
   const native = async (code: string, stdin: string) => {
     const res = await executeCodePatiently(code, stdin, 'run', standard, onWait);
-    return { stdout: res.stdout, compileError: res.compilationError };
+    return { stdout: res.stdout, compileError: res.compilationError, durationMs: res.executionTimeMs };
   };
 
   return {
@@ -31,12 +31,12 @@ export function apiRunner(standard: Standard, report: Report = () => {}): Runner
       }
       const res = await judge(code, stdins);
       if (res.status === 'compile_error') return [{ stdout: '', compileError: res.error ?? 'Lỗi biên dịch.' }];
-      return res.tests.map(t => ({ stdout: whole(t.stdout) }));
+      return res.tests.map(t => ({ stdout: whole(t.stdout), durationMs: t.durationMs }));
     },
     async plain(code, stdins) {
       const res = await judge(code, stdins);
       if (res.status === 'compile_error') return { results: [], compileError: res.error ?? 'Lỗi biên dịch.' };
-      return { results: res.tests.map(t => ({ stdout: t.stdout, stderr: t.stderr, verdict: t.verdict === 'runtime_error' || t.verdict === 'time_limit_exceeded' ? t.verdict : 'ok' as const })) };
+      return { results: res.tests.map(t => ({ stdout: t.stdout, stderr: t.stderr, durationMs: t.durationMs, verdict: t.verdict === 'runtime_error' || t.verdict === 'time_limit_exceeded' ? t.verdict : 'ok' as const })) };
     },
   };
 }

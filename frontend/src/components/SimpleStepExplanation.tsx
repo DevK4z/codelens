@@ -6,6 +6,7 @@ import { lineFocus } from '../engine/lineFocus';
 import { detectAlgorithm, lineInsight, loopContext, recursiveReturns } from '../engine/insight';
 import type { RunningCounts } from '../engine/traceFacts';
 import { explainStepWithAI, type AIExplanationResult } from '../engine/ai';
+import { API_BASE, getServerAiStatus, subscribeServerAiStatus } from '../engine/api';
 
 export function SimpleStepExplanation({event, previous, nextEvent, code, trace, counts}: {event: TraceEvent; previous?: TraceEvent | null; nextEvent?: TraceEvent | null; code: string; trace?: TraceEvent[]; counts?: RunningCounts}) {
   const brief = simpleExplanation(event, previous, code, nextEvent);
@@ -16,14 +17,18 @@ export function SimpleStepExplanation({event, previous, nextEvent, code, trace, 
   const insights = lineInsight(event, nextEvent, code, focus, algorithm, returned);
   const loops = loopContext(event, code);
   const context = JSON.stringify({ source: code.split(/\r?\n/).slice(Math.max(0,event.line-4),event.line+3).join('\n').slice(0,4000), line: event.line, beforeLine: event.detail?.startsWith('GCC/GDB:') || false, observed: brief, algorithm: algorithm?.name, insight: insights });
+  const [aiStatus, setAiStatus] = useState(getServerAiStatus);
+  useEffect(() => subscribeServerAiStatus(setAiStatus), []);
   const [key, setKey] = useState('');
-  const [model, setModel] = useState('gemini-3.6-flash');
+  const [model, setModel] = useState('');
   const [result, setResult] = useState<{context: string; text: AIExplanationResult} | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const controller = useRef<AbortController | null>(null);
   const latestContext = useRef(context); latestContext.current = context;
   useEffect(() => { controller.current?.abort(); setLoading(false); setError(''); setResult(null); return () => controller.current?.abort(); }, [context]);
+
+  const canAsk = !!API_BASE || !!key.trim();
   const ask = async () => {
     controller.current?.abort(); const pending = new AbortController(); controller.current = pending;
     setLoading(true); setError('');
@@ -74,15 +79,30 @@ export function SimpleStepExplanation({event, previous, nextEvent, code, trace, 
       <p><strong>Tiếp theo</strong><span>{brief.next}</span></p>
     </div> : <>{rows(brief)}{why && <div className="simple-step-rows">{why}</div>}</>}
     <details className="text-xs mt-3 text-[var(--text-secondary)]"><summary>Code và chi tiết kỹ thuật</summary><p className="mt-2 whitespace-pre-wrap break-words">{generateExplanation(event, previous || undefined, undefined, code)}</p></details>
-    <details className="text-sm mt-3"><summary className="text-[var(--accent)]">Giải thích dễ hơn bằng AI</summary>
-      <p className="text-xs text-[var(--text-secondary)] my-2">Khi nhấn Hỏi AI, đoạn code quanh dòng hiện tại và tóm tắt bước sẽ gửi đến Google Gemini. API key chỉ giữ trong bộ nhớ của mục này, không lưu trên máy. Có thể phát sinh phí theo tài khoản Google của bạn.</p>
-      <div className="flex flex-wrap gap-2"><input aria-label="Gemini API key" type="password" autoComplete="off" value={key} onChange={e=>setKey(e.target.value)} placeholder="Gemini API key" className="min-w-0 flex-1 p-2 rounded border border-[var(--border)] bg-[var(--bg-primary)]" />
-        <button disabled={!key.trim() || loading} onClick={ask} className="run-button disabled:opacity-50">{loading ? 'Đang giải thích…' : 'Hỏi AI về bước này'}</button>
+    <details className="text-sm mt-3"><summary className="text-[var(--accent)]">Giải thích dễ hơn bằng AI (OpenRouter)</summary>
+      <p className="text-xs text-[var(--text-secondary)] my-2">
+        {aiStatus.configured
+          ? <>AI OpenRouter (<code>{model.trim() || aiStatus.model}</code>) đã sẵn sàng trên máy chủ — bấm trực tiếp để diễn giải bước hiện tại.</>
+          : 'Khi nhấn Hỏi AI, đoạn code quanh dòng hiện tại và tóm tắt bước sẽ gửi qua OpenRouter AI để diễn giải dễ hiểu hơn.'}
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <button disabled={!canAsk || loading} onClick={ask} className="run-button disabled:opacity-50">{loading ? 'Đang giải thích…' : 'Hỏi AI về bước này'}</button>
+        {!aiStatus.configured && (
+          <input aria-label="OpenRouter API key" type="password" autoComplete="off" value={key} onChange={e=>setKey(e.target.value)} placeholder="OpenRouter API key (tùy chọn)" className="min-w-0 flex-1 p-2 rounded border border-[var(--border)] bg-[var(--bg-primary)]" />
+        )}
         {key && <button className="text-xs underline" onClick={()=>{controller.current?.abort();setKey('');setResult(null);setLoading(false);}}>Xóa key</button>}
       </div>
-      <details className="text-xs my-2"><summary>Cài đặt model</summary><input aria-label="Gemini model" className="mt-2 p-2 bg-[var(--bg-primary)] border border-[var(--border)] rounded" value={model} onChange={e=>setModel(e.target.value)} /></details>
+      <details className="text-xs my-2">
+        <summary>Tùy chỉnh model / khóa OpenRouter</summary>
+        <div className="flex flex-wrap gap-2 mt-2">
+          <input aria-label="OpenRouter model" className="min-w-0 flex-1 p-2 bg-[var(--bg-primary)] border border-[var(--border)] rounded" placeholder={aiStatus.model} value={model} onChange={e=>setModel(e.target.value)} />
+          {aiStatus.configured && (
+            <input aria-label="OpenRouter API key" type="password" autoComplete="off" value={key} onChange={e=>setKey(e.target.value)} placeholder="Dùng key OpenRouter riêng (tùy chọn)" className="min-w-0 flex-1 p-2 rounded border border-[var(--border)] bg-[var(--bg-primary)]" />
+          )}
+        </div>
+      </details>
       {error && <p role="alert" className="text-sm mt-2 text-orange-500">{error}</p>}
-      {result?.context === context && <div className="mt-3 border-t border-[var(--border)] pt-3"><p className="text-xs text-[var(--text-secondary)] mb-2">AI diễn giải — đối chiếu với giá trị thực tế bên trên.</p>{rows(result.text)}</div>}
+      {result?.context === context && <div className="mt-3 border-t border-[var(--border)] pt-3"><p className="text-xs text-[var(--text-secondary)] mb-2">OpenRouter AI{result.text.model ? ` (${result.text.model})` : ''} diễn giải — đối chiếu với giá trị thực tế bên trên.</p>{rows(result.text)}</div>}
     </details>
   </div>;
 }

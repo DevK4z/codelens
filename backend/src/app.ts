@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 import { createRunsRouter } from './routes/runs.js';
 import { createJudgeRouter } from './routes/judge.js';
 import { createExamsRouter } from './routes/exams.js';
+import { createAiRouter } from './routes/ai.js';
 import { legacyExecute } from './routes/execute.js';
 import { ApiError, methodNotAllowed, notFound, problemHandler } from './problem.js';
 import { isDirectLocal, LOCAL_RUNNER_PUBLIC_ERROR, rateLimit, trustProxy } from './guard.js';
@@ -51,6 +52,7 @@ export function createApp() {
 
   // One budget for both execute endpoints, so the deprecated alias cannot double a visitor's quota.
   const limiter = rateLimit(Number(process.env.RATE_LIMIT_PER_MIN || 20), 60_000);
+  const aiLimiter = rateLimit(Number(process.env.RATE_LIMIT_AI_PER_MIN || 40), 60_000);
 
   app.route('/api/v1/health')
     .get(async (req, res) => { res.set('Cache-Control', 'no-store').json(await checkHealth(req)); })
@@ -59,6 +61,7 @@ export function createApp() {
   // A whole submission (every test case) costs one hit of the same budget.
   app.use('/api/v1/judge', createJudgeRouter(limiter));
   app.use('/api/v1/exams', createExamsRouter(limiter, origins));
+  app.use('/api/v1/ai', createAiRouter(aiLimiter));
 
   // Deprecated aliases with the pre-v1 response shapes; see routes/execute.ts.
   app.get('/api/health', async (req, res) => {

@@ -95,7 +95,7 @@ test('each exercise reopens with the code last run for it, also after a reload',
   fireEvent.change(editor(), { target: { value: '// CODE B, edited but not run' } });
   await openExercise(0);
   assert.equal(editor().value, '// CODE A'); assert.equal(input().value, 'input A');
-  assert.equal(screen.getByRole('tab', { name: 'Code' }).getAttribute('aria-selected'), 'true');
+  assert.equal(screen.getByRole('tab', { name: 'Đề bài | Code' }).getAttribute('aria-selected'), 'true');
   assert.equal(screen.queryByText('ok'), null); // the other exercise's output is gone
   await openExercise(1); // switching away must not lose the edit either
   assert.equal(editor().value, '// CODE B, edited but not run');
@@ -169,13 +169,12 @@ test('changing steps clears stale AI and cancels its request without sending any
   try {
     const view = render(<SimpleStepExplanation event={event} code={'int n;\ncin >> n;'} />);
     assert.equal(count,0);
-    fireEvent.click(screen.getByText('Giải thích dễ hơn bằng AI'));
-    fireEvent.change(screen.getByLabelText('Gemini API key'),{target:{value:'test-key'}});
+    fireEvent.click(screen.getByText(/Giải thích dễ hơn bằng AI/));
     fireEvent.click(screen.getByRole('button',{name:'Hỏi AI về bước này'}));
     await waitFor(()=>assert.equal(count,1));
     view.rerender(<SimpleStepExplanation event={{...event,step:1,line:2}} code={'int n;\ncin >> n;'} />);
     assert.equal(signal?.aborted,true);
-    await act(async () => { resolve(new Response(JSON.stringify({candidates:[{content:{parts:[{text:JSON.stringify({action:'OLD ANSWER',change:'Old',next:'Old'})}]}}]})));
+    await act(async () => { resolve(new Response(JSON.stringify({action:'OLD ANSWER',change:'Old',next:'Old',model:'openai/gpt-4.1-mini'}), { headers: { 'Content-Type': 'application/json' } }));
     await new Promise(r=>setTimeout(r,0)); });
     assert.equal(screen.queryByText('OLD ANSWER'),null);
     assert.ok(screen.getByText(/Đọc dữ liệu từ input vào n/));

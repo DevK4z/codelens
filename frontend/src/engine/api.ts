@@ -130,6 +130,44 @@ const isWaking = (res: Response) => !isJson(res) && (res.ok || res.status >= 502
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
+export interface ServerAiStatus {
+  configured: boolean;
+  provider: 'openrouter';
+  model: string;
+}
+
+let serverAiStatus: ServerAiStatus = { configured: false, provider: 'openrouter', model: 'openai/gpt-4.1-mini' };
+const aiListeners = new Set<(status: ServerAiStatus) => void>();
+
+export const getServerAiStatus = (): ServerAiStatus => serverAiStatus;
+export const subscribeServerAiStatus = (listener: (status: ServerAiStatus) => void): (() => void) => {
+  aiListeners.add(listener);
+  return () => { aiListeners.delete(listener); };
+};
+function updateServerAiStatus(next: ServerAiStatus) {
+  if (next.configured === serverAiStatus.configured && next.model === serverAiStatus.model) return;
+  serverAiStatus = next;
+  aiListeners.forEach(fn => fn(serverAiStatus));
+}
+
+/** Queries GET /v1/ai/status to learn whether the backend has OpenRouter AI configured. */
+export async function refreshServerAiStatus(): Promise<ServerAiStatus> {
+  if (!API_BASE) return serverAiStatus;
+  try {
+    const res = await fetch(`${API_BASE}/v1/ai/status`, { signal: AbortSignal.timeout(8000), cache: 'no-store' });
+    if (!res.ok || !isJson(res)) return serverAiStatus;
+    const data = await res.json().catch(() => null);
+    if (data && typeof data === 'object') {
+      updateServerAiStatus({
+        configured: Boolean(data.configured),
+        provider: 'openrouter',
+        model: typeof data.model === 'string' && data.model ? data.model : 'openai/gpt-4.1-mini',
+      });
+    }
+  } catch { /* Older backend or offline: keep fallback status. */ }
+  return serverAiStatus;
+}
+
 // Waking a free-tier backend takes about a minute, sometimes more, so keep asking until the deadline.
 export async function healthCheck({ deadlineMs = 180000, retryDelayMs = 5000 } = {}): Promise<void> {
   assertApiConfigured();

@@ -6,24 +6,24 @@ import { batchInput, parseBatch, parseRepair, repairInput, wrapProgram, type Edi
 import { applyPatches, buildEdits, wholeProgramEdits, type Edit } from './mutants.ts';
 import type { Checker } from './checker.ts';
 
-export interface RunOutcome { stdout: string; compileError?: string }
+export interface RunOutcome { stdout: string; compileError?: string; durationMs?: number }
 export interface Runner {
   /** Runs once per stdin. `reuse` marks stdin chunks of one generated program (stdout may be cut at 2000 characters). */
   run(code: string, stdins: string[]): Promise<RunOutcome[]>;
   /** Plain runs without the driver, for programs the driver cannot wrap. */
-  plain(code: string, stdins: string[]): Promise<{ results: { verdict: BatchVerdict; stdout: string; stderr?: string }[]; compileError?: string }>;
+  plain(code: string, stdins: string[]): Promise<{ results: { verdict: BatchVerdict; stdout: string; stderr?: string; durationMs?: number }[]; compileError?: string }>;
 }
 
 export interface TestCase { input: string; expected: string }
 export type Verdict = 'accepted' | 'wrong_answer' | 'runtime_error' | 'time_limit_exceeded' | 'skipped';
-export interface TestResult extends TestCase { verdict: Verdict; actual: string }
+export interface TestResult extends TestCase { verdict: Verdict; actual: string; durationMs?: number }
 
 export class CompileError extends Error { name = 'CompileError'; }
 
 const MAX_STDIN = 9500; // the API accepts 10 000 bytes
 
 /** Runs a program on every input in as few requests as possible. */
-export async function runAll(runner: Runner, code: string, inputs: string[]): Promise<{ verdict: BatchVerdict; stdout: string }[]> {
+export async function runAll(runner: Runner, code: string, inputs: string[]): Promise<{ verdict: BatchVerdict; stdout: string; durationMs?: number }[]> {
   const chunks: string[][] = [[]];
   for (const input of inputs) {
     if (chunks[chunks.length - 1].length && batchInput([...chunks[chunks.length - 1], input]).length > MAX_STDIN) chunks.push([]);
@@ -34,7 +34,10 @@ export async function runAll(runner: Runner, code: string, inputs: string[]): Pr
     const runs = await runner.run(wrapped, chunks.map(c => batchInput(c)));
     if (!runs.some(r => r.compileError)) {
       const parsed = runs.map((r, i) => parseBatch(r.stdout, chunks[i].length));
-      if (parsed.every(p => p)) return parsed.flatMap(p => p!);
+      if (parsed.every(p => p)) return parsed.flatMap((p, i) => {
+        const perTest = typeof runs[i].durationMs === 'number' && chunks[i].length > 0 ? Math.round((runs[i].durationMs! / chunks[i].length) * 10) / 10 : undefined;
+        return p!.map(item => perTest !== undefined ? { ...item, durationMs: perTest } : item);
+      });
     }
   }
   const { results, compileError } = await runner.plain(code, inputs);
@@ -46,6 +49,7 @@ export async function grade(runner: Runner, code: string, tests: TestCase[], che
   const out = await runAll(runner, code, tests.map(t => t.input));
   return tests.map((t, i) => ({
     ...t, actual: out[i].stdout,
+    ...(out[i].durationMs !== undefined ? { durationMs: out[i].durationMs } : {}),
     verdict: out[i].verdict === 'ok' ? (checker.accepts(t.input, t.expected, out[i].stdout) ? 'accepted' : 'wrong_answer') : out[i].verdict as Verdict,
   }));
 }
