@@ -102,11 +102,41 @@ jobs:
         if: matrix.id == 'windows'
         shell: pwsh
         run: |
+          Add-Type -TypeDefinition '
+            using System;
+            using System.Runtime.InteropServices;
+            using System.Text;
+            public static class WinProbe {
+              public delegate bool EnumProc(IntPtr h, IntPtr l);
+              [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc p, IntPtr l);
+              [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+              [DllImport("user32.dll")] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+              [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+              public static bool HasVisibleTitle(int pid, string target) {
+                bool found = false;
+                EnumWindows((h, l) => {
+                  uint wpid; GetWindowThreadProcessId(h, out wpid);
+                  if (wpid == (uint)pid && IsWindowVisible(h)) {
+                    var sb = new StringBuilder(256);
+                    GetWindowText(h, sb, sb.Capacity);
+                    if (sb.ToString() == target) { found = true; return false; }
+                  }
+                  return true;
+                }, IntPtr.Zero);
+                return found;
+              }
+            }
+          '
           $app = Start-Process src-tauri/target/release/codelens.exe -PassThru
           $deadline = (Get-Date).AddSeconds(60)
-          do { Start-Sleep 1; $app.Refresh() } until ($app.HasExited -or $app.MainWindowTitle -or (Get-Date) -gt $deadline)
+          $ok = $false
+          do {
+            Start-Sleep 1
+            $app.Refresh()
+            if (-not $app.HasExited) { $ok = [WinProbe]::HasVisibleTitle($app.Id, 'CodeLens') }
+          } until ($app.HasExited -or $ok -or (Get-Date) -gt $deadline)
           if ($app.HasExited) { throw "App tự thoát với mã $($app.ExitCode)" }
-          if ($app.MainWindowTitle -ne 'CodeLens') { throw "Không thấy cửa sổ CodeLens (tiêu đề: '$($app.MainWindowTitle)')" }
+          if (-not $ok) { throw "Không thấy cửa sổ CodeLens (tiêu đề chính: '$($app.MainWindowTitle)')" }
           Stop-Process $app
 
       - name: Open the app on macOS
